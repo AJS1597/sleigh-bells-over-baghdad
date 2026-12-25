@@ -83,7 +83,6 @@ export const FLIGHT = {
   speedEase: 45,
   throttleStart: 0.65,
   throttleRate: 0.58,
-  maxBank: 70 * Math.PI / 180,
   maxRollRate: 100 * Math.PI / 180,
   maxYawRate: 60 * Math.PI / 180,
   maxPitchRate: 55 * Math.PI / 180,
