@@ -133,6 +133,7 @@ export class Game {
     this.keys = new Set();
     this.mouseStick = { x: 0, y: 0 };
     this.touchStick = { x: 0, y: 0 };
+    this.touchThrottle = null;
     this.fallbackMouse = { x: 0, y: 0 };
     this.firing = false;
     this.view = 'reins';
@@ -172,6 +173,7 @@ export class Game {
         onClick: () => { this.ensureAudio(); this.audio.uiClick(); },
         onSettingChange: (key, value) => this.onSettingChange(key, value),
         onTouchStick: (x, y) => { this.touchStick.x = x; this.touchStick.y = y; },
+        onTouchThrottle: (value) => { if (this.state === 'playing') this.touchThrottle = value; },
         onTouchAction: (action, phase) => this.onTouchAction(action, phase),
       },
     });
@@ -1069,6 +1071,8 @@ export class Game {
       inTunnel: false,
     };
     this.rig.group.position.copy(this.player.pos);
+    this.touchThrottle = null;
+    if (this.ui && this.ui.setTouchThrottle) this.ui.setTouchThrottle(th);
 
     this.stats = this.blankStats();
     this.waves = this.city.waves.map((w) => ({ ...w, spawned: false }));
@@ -1135,7 +1139,13 @@ export class Game {
     const p = this.player;
     const keys = this.keys;
     const thr = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
-    if (thr !== 0) p.throttle = clamp(p.throttle + thr * FLIGHT.throttleRate * dt, 0, 1);
+    if (thr !== 0) {
+      this.touchThrottle = null;
+      p.throttle = clamp(p.throttle + thr * FLIGHT.throttleRate * dt, 0, 1);
+    } else if (this.touchThrottle !== null) {
+      // Mobile throttle slider sets the throttle directly (0.00 to 1.00).
+      p.throttle = clamp(this.touchThrottle, 0, 1);
+    }
     const targetSpeed = lerp(FLIGHT.minSpeed, FLIGHT.maxSpeed, p.throttle) * this.speedFactor;
     p.speed += clamp(targetSpeed - p.speed, -FLIGHT.speedEase * dt, FLIGHT.speedEase * dt);
 

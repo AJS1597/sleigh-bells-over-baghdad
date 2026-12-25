@@ -331,6 +331,14 @@ export class UI {
           <button type="button" class="touch-btn" data-touch-action="view">View</button>
           <button type="button" class="touch-btn touch-btn-pause" data-touch-action="pause">Pause</button>
         </div>
+        <div id="touch-throttle" aria-hidden="true">
+          <div id="touch-throttle-ticks"></div>
+          <div id="touch-throttle-track">
+            <div id="touch-throttle-fill"></div>
+            <div id="touch-throttle-knob"></div>
+          </div>
+          <div id="touch-throttle-value">0.00</div>
+        </div>
       </div>`;
 
     const q = (sel) => this.hud.querySelector(sel);
@@ -340,7 +348,19 @@ export class UI {
       lockMarker: q('#lock-marker'), lockBrackets: q('#lock-brackets'), lockProgress: q('#lock-progress'), leadPip: q('#lead-pip'),
       radioLine: q('#radio-line'), reindeer: q('#hud-reindeer'), sleighFill: q('#hud-sleigh-fill'), dust: q('#hud-dust'), rockets: q('#hud-rockets'),
       touchStick: q('#touch-stick'), touchKnob: q('#touch-knob'), touchButtons: q('#touch-buttons'),
+      touchThrottle: q('#touch-throttle'), touchThrottleTicks: q('#touch-throttle-ticks'), touchThrottleTrack: q('#touch-throttle-track'),
+      touchThrottleFill: q('#touch-throttle-fill'), touchThrottleKnob: q('#touch-throttle-knob'), touchThrottleValue: q('#touch-throttle-value'),
     };
+    // 100 throttle ticks: 0.00 at the bottom, 1.00 at the top, major ticks every 0.10.
+    if (this.el.touchThrottleTicks) {
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < 100; i++) {
+        const tick = document.createElement('span');
+        tick.className = i % 10 === 0 ? 'touch-tick touch-tick-major' : 'touch-tick';
+        frag.appendChild(tick);
+      }
+      this.el.touchThrottleTicks.appendChild(frag);
+    }
     this.reindeerEls = {};
     REINDEER.forEach((r) => {
       const row = this.el.reindeer.querySelector(`[data-id="${r.id}"]`);
@@ -364,6 +384,10 @@ export class UI {
 
   setTouchMode(on) {
     document.body.classList.toggle('touch', !!on);
+  }
+
+  setTouchThrottle(value) {
+    if (this._setTouchThrottle) this._setTouchThrottle(value, false);
   }
 
   setHudCity(city) {
@@ -709,6 +733,42 @@ export class UI {
     };
     this.el.touchButtons.addEventListener('pointerup', endFire);
     this.el.touchButtons.addEventListener('pointercancel', endFire);
+
+    // Touch throttle: a vertical slider with 100 steps, 0.00 at the bottom and 1.00 at the top.
+    const throttle = this.el.touchThrottle;
+    const track = this.el.touchThrottleTrack;
+    const setThrottle = (value, notify = true) => {
+      const v = Math.round(Math.min(1, Math.max(0, Number(value) || 0)) * 100) / 100;
+      this.el.touchThrottleFill.style.height = `${v * 100}%`;
+      this.el.touchThrottleKnob.style.bottom = `${v * 100}%`;
+      this.el.touchThrottleValue.textContent = v.toFixed(2);
+      if (notify && this.cb.onTouchThrottle) this.cb.onTouchThrottle(v);
+    };
+    this._setTouchThrottle = setThrottle;
+    let throttleId = null;
+    const updateThrottle = (e) => {
+      const r = track.getBoundingClientRect();
+      const t = 1 - (e.clientY - r.top) / Math.max(1, r.height);
+      setThrottle(Math.round(Math.min(1, Math.max(0, t)) * 100) / 100);
+    };
+    if (throttle) {
+      throttle.addEventListener('pointerdown', (e) => {
+        throttleId = e.pointerId;
+        try { throttle.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        updateThrottle(e);
+        e.preventDefault();
+      });
+      throttle.addEventListener('pointermove', (e) => {
+        if (e.pointerId === throttleId) updateThrottle(e);
+      });
+      const endThrottle = (e) => {
+        if (e.pointerId !== throttleId) return;
+        throttleId = null;
+      };
+      throttle.addEventListener('pointerup', endThrottle);
+      throttle.addEventListener('pointercancel', endThrottle);
+      setThrottle(0, false);
+    }
   }
 
   showTooltipFor(el) {

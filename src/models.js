@@ -722,39 +722,59 @@ export function createHouseModel({ palette = [0xf2e6d0, 0xe8d3ad, 0xf7f2ea], fla
   return { group: g, snowCap, lights, width: w, height: h, depth: d };
 }
 
+let _ringGlowTex = null;
+function ringGlowTexture() {
+  if (_ringGlowTex) return _ringGlowTex;
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  const gr = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,255,0.5)');
+  gr.addColorStop(0.45, 'rgba(255,255,255,0.26)');
+  gr.addColorStop(0.8, 'rgba(255,255,255,0.08)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gr;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData.shared = true;
+  _ringGlowTex = tex;
+  return tex;
+}
+
 export function createDeliveryRing(radius = 24) {
   const group = new THREE.Group();
   const goldMat = basic(0xffd76a, { toneMapped: false });
   const whiteMat = basic(0xfff6dc, { toneMapped: false });
+  // Vertical ring. The group's +Z axis is its glowing face; the world turns
+  // the group toward the camera every frame so the glow faces the player.
   const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.72, 6, 56), goldMat);
-  ring.rotation.x = Math.PI / 2;
   group.add(ring);
   const inner = new THREE.Mesh(new THREE.TorusGeometry(radius - 4.2, 0.26, 5, 44), whiteMat);
-  inner.rotation.x = Math.PI / 2;
   group.add(inner);
   // Four gap marks on the main ring
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
-    addBox(group, 1.8, 0.5, 2.6, basic(0xffffff, { toneMapped: false }), Math.cos(a) * radius, 0, Math.sin(a) * radius, -a);
+    addBox(group, 1.8, 2.6, 0.5, basic(0xffffff, { toneMapped: false }), Math.cos(a) * radius, Math.sin(a) * radius, 0, 0, 0, a);
   }
-  // Soft light shaft (scene effect; additive is fine in 3D)
-  const shaftMat = new THREE.MeshBasicMaterial({
-    color: 0xffe6a8, transparent: true, opacity: 0.035, side: THREE.DoubleSide,
+  // Soft glowing portal face, shown only from the player side
+  const glowMat = new THREE.MeshBasicMaterial({
+    map: ringGlowTexture(),     color: 0xffe6a8, transparent: true, opacity: 0.5, side: THREE.FrontSide,
     depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
   });
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.72, 88, 32, 1, true), shaftMat);
-  shaft.position.y = 42;
-  group.add(shaft);
-  // Center ornament: a flat six-point snowflake hanging above the center
+  const glow = new THREE.Mesh(new THREE.CircleGeometry(radius * 0.965, 48), glowMat);
+  glow.position.z = -0.45;
+  group.add(glow);
+  // Center ornament: a flat six-point snowflake in the ring plane
   const orn = new THREE.Group();
-  orn.position.y = 7.5;
+  orn.position.z = 0.5;
   for (let i = 0; i < 3; i++) {
     const bar = addBox(orn, 7.5, 0.34, 0.42, basic(0xffffff, { toneMapped: false }), 0, 0, 0, 0, 0, (i * Math.PI) / 3);
     bar.material = whiteMat;
   }
   addSphere(orn, 0.9, goldMat, 0, 0, 0, 1, 1, 1, 8);
   group.add(orn);
-  return { group, ring, inner, shaft, ornament: orn, materials: { goldMat, whiteMat, shaftMat } };
+  return { group, ring, inner, glow, ornament: orn, materials: { goldMat, whiteMat, glowMat } };
 }
 
 export function createPresentModel() {

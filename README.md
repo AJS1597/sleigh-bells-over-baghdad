@@ -8,12 +8,12 @@ The game deploys to GitHub Pages from the `main` branch:
 
 https://ajs1597.github.io/sleigh-bells-over-baghdad/
 
-Desktop browsers with a mouse and keyboard are the primary target. Touch controls appear only on coarse-pointer devices.
+Desktop browsers with a mouse and keyboard are the primary target. Touch controls appear only on coarse-pointer devices: a left stick steers, buttons fire, and a vertical throttle slider on the right sets throttle from 0.00 (bottom) to 1.00 (top).
 
 ## How it works
 
 - **Campaign:** Baghdad (8 houses, 16 threats) → Fallujah (8 houses, 18 threats) → Tel Aviv (10 houses, 20 threats). Winning a city unlocks the next one, and progress is saved in the browser.
-- **Delivery:** Each undelivered house has a wide ring above it. Fly through the ring to drop a present automatically. Presents are unlimited.
+- **Delivery:** Each undelivered house has a wide vertical ring above it. The ring always turns its glowing face to the player. Fly through the ring to drop a present automatically. Presents are unlimited.
 - **Threats:** Fighters, RPG teams, mortar crews, drones, anti-air guns, missile trucks, and Iron Dome batteries take multiple hits. Transformed threats become Christmas objects and release a pickup that restores 15 sleigh health and adds 1 flare dust.
 - **Reindeer:** All nine reindeer have individual health. Losing one removes it from the formation, lowers speed or steering for the rest of the city, and marks its HUD row "Lost." Eight reindeer fly in a 2 by 4 grid behind Rudolph, the front-center lead. Rudolph's nose and light are brighter; losing him also reduces lock-on range, cone, and speed.
 - **Night and fog:** Cities are moonlit and hazy. Fog banks drift over parts of the map. Rudolph's light (H) clears the fog where you fly and lights the way ahead.

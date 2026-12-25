@@ -1776,10 +1776,16 @@ export function buildCity(scene, renderer, cityId) {
         if (h.delivered) continue;
         const pulse = 1 + Math.sin(t * 3.0 + h.phase) * 0.018;
         h.ring.group.scale.setScalar(pulse);
-        h.ring.ring.rotation.set(Math.PI / 2, 0, t * 0.22 + h.phase);
-        h.ring.inner.rotation.set(Math.PI / 2, 0, -t * 0.3 + h.phase);
-        h.ring.ornament.rotation.y = t * 0.8 + h.phase;
-        h.ring.ornament.position.y = 7.5 + Math.sin(t * 2.2 + h.phase) * 0.7;
+        // Turn the vertical ring so its glowing face always points at the player.
+        if (camera) {
+          const tx = camera.position.x - h.x;
+          const tz = camera.position.z - h.z;
+          if (tx * tx + tz * tz > 1e-6) h.ring.group.rotation.y = Math.atan2(tx, tz);
+        }
+        h.ring.ring.rotation.set(0, 0, t * 0.22 + h.phase);
+        h.ring.inner.rotation.set(0, 0, -t * 0.3 + h.phase);
+        h.ring.ornament.rotation.z = t * 0.8 + h.phase;
+        h.ring.ornament.position.y = Math.sin(t * 2.2 + h.phase) * 0.7;
       }
       for (const d of domes) {
         if (d.current === d.target && d.current === 0) continue;
