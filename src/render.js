@@ -410,6 +410,7 @@ const AO_ATMOS_FRAG = /* glsl */`
   uniform float uFogNear;
   uniform float uFogFar;
   uniform float uFogStrength;
+  uniform float uLocalFog;
   uniform float uAOStrength;
   uniform float uContactStrength;
 
@@ -488,14 +489,17 @@ const AO_ATMOS_FRAG = /* glsl */`
     }
     col *= ao * mix(1.0, 0.5, (1.0 - contact) * uContactStrength);
 
-    // Aerial perspective with sun in-scattering.
-    if (uFogStrength > 0.001) {
+    // Aerial perspective with sun in-scattering, plus dense local fog pockets.
+    if (uFogStrength > 0.001 || uLocalFog > 0.001) {
       vec3 worldPos = (uCamWorld * vec4(vp, 1.0)).xyz;
       vec3 wdir = normalize(worldPos - uCamPos);
       float fogF = clamp((dist - uFogNear) / max(1.0, uFogFar - uFogNear), 0.0, 1.0);
       float sunScatter = pow(max(dot(wdir, uSunDirWorld), 0.0), 5.0);
       vec3 fogCol = uFogColor * 1.05 + uSunColor * sunScatter * 0.5;
-      col = mix(col, fogCol, fogF * uFogStrength);
+      float local = uLocalFog * (1.0 - exp(-dist * 0.03));
+      vec3 mistCol = uFogColor * 1.7 + vec3(0.025, 0.032, 0.055);
+      float totalF = clamp(max(fogF * uFogStrength, local * 0.94), 0.0, 0.97);
+      col = mix(col, mix(fogCol, mistCol, smoothstep(0.0, 1.0, local)), totalF);
     }
     gl_FragColor = vec4(col, 1.0);
   }
@@ -729,7 +733,7 @@ class ScenePostPass extends Pass {
         uLightDirView: { value: new THREE.Vector3(0, 1, 0) },
         uSunDirWorld: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color(1, 1, 1) },
         uFogColor: { value: new THREE.Color(0.5, 0.5, 0.5) },
-        uFogNear: { value: 150 }, uFogFar: { value: 1500 }, uFogStrength: { value: 0 },
+        uFogNear: { value: 150 }, uFogFar: { value: 1500 }, uFogStrength: { value: 0 }, uLocalFog: { value: 0 },
         uAOStrength: { value: 1.0 }, uContactStrength: { value: 1.0 },
       },
       vertexShader: FS_VERT,
@@ -908,8 +912,10 @@ class ScenePostPass extends Pass {
       au.uFogNear.value = atmo.near;
       au.uFogFar.value = atmo.far;
       au.uFogStrength.value = atmo.strength;
+      au.uLocalFog.value = atmo.localFog || 0;
     } else {
       au.uFogStrength.value = 0;
+      au.uLocalFog.value = 0;
     }
     if (scene.userData.lightDir) _sunDir.copy(scene.userData.lightDir);
     else if (atmo) _sunDir.copy(atmo.sunDir);

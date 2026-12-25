@@ -43,6 +43,12 @@ function approachAngle(cur, target, maxDelta) {
   return cur + Math.sign(d) * maxDelta;
 }
 
+function wrapAngle(a) {
+  a = (a + Math.PI) % (Math.PI * 2);
+  if (a < 0) a += Math.PI * 2;
+  return a - Math.PI;
+}
+
 function distPointSegmentSq(p, a, b) {
   const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
   const apx = p.x - a.x, apy = p.y - a.y, apz = p.z - a.z;
@@ -100,12 +106,12 @@ export class Game {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0b1230);
-    this.camera = new THREE.PerspectiveCamera(FLIGHT.fovReins, window.innerWidth / window.innerHeight, 0.2, 4200);
+    this.camera = new THREE.PerspectiveCamera(FLIGHT.fovReins, window.innerWidth / window.innerHeight, 0.35, 4200);
     this.scene.add(this.camera);
     this.pipeline = new RenderPipeline(this.renderer);
     this.sceneDirty = true;
@@ -215,6 +221,7 @@ export class Game {
     this.speedFactor = 1;
     this.turnFactor = 1;
     this.rudolphAlive = true;
+    this.rudolphLightOn = true;
     this.cityElapsed = 0;
     this.fireTimer = 0;
     this.heat = 0;
@@ -240,7 +247,7 @@ export class Game {
     this.bifrostSteer = { x: 0, y: 0 };
     this._tmp = {
       v1: new THREE.Vector3(), v2: new THREE.Vector3(), v3: new THREE.Vector3(), v4: new THREE.Vector3(),
-      q1: new THREE.Quaternion(), e1: new THREE.Euler(), ray: new THREE.Raycaster(),
+      q1: new THREE.Quaternion(), q2: new THREE.Quaternion(), e1: new THREE.Euler(), e2: new THREE.Euler(), ray: new THREE.Raycaster(),
       color: new THREE.Color(), projected: new THREE.Vector3(),
     };
   }
@@ -337,6 +344,7 @@ export class Game {
         if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.fireRocketAction(); return; }
         if (e.code === 'ControlLeft' || e.code === 'ControlRight') { e.preventDefault(); if (!e.repeat) this.useFlareDust(); return; }
         if (e.code === 'KeyV') { if (!e.repeat) this.toggleView(); return; }
+        if (e.code === 'KeyH') { if (!e.repeat) this.toggleRudolphLight(); return; }
         if (e.code === 'KeyW' || e.code === 'KeyS' || e.code === 'KeyA' || e.code === 'KeyD') {
           this.keys.add(e.code);
         }
@@ -1035,9 +1043,9 @@ export class Game {
     this.root = this.cityWorld.root;
     const atmo = this.scene.userData.atmosphere;
     if (atmo) {
-      this.baseFog = { near: atmo.near, far: atmo.far };
+      this.baseFog = { near: atmo.near, far: atmo.far, strength: atmo.strength };
     } else {
-      this.baseFog = { near: 180, far: 1500 };
+      this.baseFog = { near: 110, far: 1150, strength: 0.58 };
     }
     this.tunnelMood = false;
 
@@ -1052,6 +1060,7 @@ export class Game {
     this.player = {
       pos: new THREE.Vector3(layout.arrival.x, layout.arrival.y, layout.arrival.z),
       yaw: 0, pitch: 0, roll: 0,
+      yawVel: 0, pitchVel: 0, rollVel: 0, rollHold: 0,
       throttle: th,
       speed: lerp(FLIGHT.minSpeed, FLIGHT.maxSpeed, th) * this.speedFactor,
       health: 100,
@@ -1097,10 +1106,11 @@ export class Game {
     this.ui.setHudCity(this.city);
     this.spawnInitialEnemies();
     this.updateCameraRig(0);
+    if (this.rig) this.rig.setRudolphLight(this.rudolphLightOn, this.rudolphAlive);
     this.updateReindeerWorld();
     this.refreshHUD(true);
     this.ui.showHUD(false);
-    this.cityWorld.tick(0, 0, this.camera);
+    this.cityWorld.tick(0, 0, this.camera, { rudolphOn: this.rudolphLightOn, x: this.player.pos.x, z: this.player.pos.z });
   }
 
   toggleView() {
@@ -1108,6 +1118,13 @@ export class Game {
     this.view = this.view === 'reins' ? 'aim' : 'reins';
     if (this.rig) this.rig.setView(this.view);
     this.setCameraFov(this.view === 'aim' ? FLIGHT.fovAim : FLIGHT.fovReins);
+  }
+
+  toggleRudolphLight() {
+    if (this.state !== 'playing') return;
+    this.rudolphLightOn = !this.rudolphLightOn;
+    this.audio.uiClick();
+    if (this.rig) this.rig.setRudolphLight(this.rudolphLightOn, this.rudolphAlive);
   }
 
   // -------------------------------------------------------------------------
@@ -1127,18 +1144,41 @@ export class Game {
     const sy = stick.y;
     const rollInput = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
     const turnF = this.turnFactor;
-    if (rollInput === 0) {
-      p.roll = approachAngle(p.roll, 0, FLIGHT.autoLevelRate * turnF * dt);
-    } else {
-      p.roll += rollInput * FLIGHT.maxRollRate * turnF * dt;
-      if (p.roll > Math.PI) p.roll -= Math.PI * 2;
-      else if (p.roll < -Math.PI) p.roll += Math.PI * 2;
-    }
-    p.yaw -= sx * FLIGHT.maxYawRate * turnF * dt;
-    p.pitch += -sy * FLIGHT.maxPitchRate * turnF * dt;
-    p.pitch = clamp(p.pitch, -FLIGHT.maxPitch, FLIGHT.maxPitch);
 
+    // Smoothed angular rates give the sleigh weight without input lag.
+    const yawTarget = -sx * FLIGHT.maxYawRate * turnF;
+    const pitchTarget = -sy * FLIGHT.maxPitchRate * turnF;
+    p.yawVel = damp(p.yawVel, yawTarget, FLIGHT.lookResponse, dt);
+    p.pitchVel = damp(p.pitchVel, pitchTarget, FLIGHT.lookResponse, dt);
+
+    // Roll: A and D spin all the way round (full 360). With no roll input the
+    // sleigh banks into turns and levels itself, snapping roll back to zero.
+    if (rollInput !== 0) {
+      p.rollVel = damp(p.rollVel, rollInput * FLIGHT.maxRollRate * turnF, FLIGHT.rollResponse, dt);
+      p.roll = wrapAngle(p.roll + p.rollVel * dt);
+      p.rollHold = 0.12;
+    } else {
+      p.rollVel = damp(p.rollVel, 0, 18, dt);
+      p.rollHold = Math.max(0, p.rollHold - dt);
+      if (p.rollHold > 0) {
+        p.roll = wrapAngle(p.roll + p.rollVel * dt);
+      } else {
+        const bankTarget = clamp(-sx * FLIGHT.autoBank, -0.5, 0.5) * turnF;
+        p.roll = wrapAngle(approachAngle(p.roll, bankTarget, FLIGHT.autoLevelRate * turnF * dt));
+      }
+    }
+
+    // Mouse look uses the sleigh's own axes, so steering stays natural at any
+    // roll angle, including inverted after a full roll.
     const q = this._tmp.q1.setFromEuler(this._tmp.e1.set(p.pitch, p.yaw, p.roll, 'YXZ'));
+    this._tmp.q2.setFromEuler(this._tmp.e2.set(p.pitchVel * dt, p.yawVel * dt, 0, 'YXZ'));
+    q.multiply(this._tmp.q2);
+    this._tmp.e1.setFromQuaternion(q, 'YXZ');
+    p.pitch = clamp(this._tmp.e1.x, -FLIGHT.maxPitch, FLIGHT.maxPitch);
+    p.yaw = wrapAngle(this._tmp.e1.y);
+    p.roll = wrapAngle(this._tmp.e1.z);
+
+    q.setFromEuler(this._tmp.e1.set(p.pitch, p.yaw, p.roll, 'YXZ'));
     const fwd = this._tmp.v1.set(0, 0, -1).applyQuaternion(q);
     p.pos.addScaledVector(fwd, p.speed * dt);
     if (p.pos.y > FLIGHT.ceiling) {
@@ -1217,7 +1257,7 @@ export class Game {
     } else {
       atmo.near = this.baseFog.near;
       atmo.far = this.baseFog.far;
-      atmo.strength = 0.5;
+      atmo.strength = this.baseFog.strength;
     }
   }
 
@@ -2179,7 +2219,7 @@ export class Game {
       this.camera.position.copy(p.pos);
       this.camera.updateMatrixWorld(true);
     }
-    this.cityWorld.tick(this.time, dt, this.camera);
+    this.cityWorld.tick(this.time, dt, this.camera, this.player ? { rudolphOn: this.rudolphLightOn, x: this.player.pos.x, z: this.player.pos.z } : undefined);
     this.updateCheerAnims(dt);
     this.updatePickups(dt);
     this.updatePresentDrops(dt);
@@ -3234,6 +3274,7 @@ export class Game {
     if (!this.rig || !this.team || !this.player) return;
     const speed01 = clamp(this.player.speed / FLIGHT.maxSpeed, 0, 1);
     this.rig.animate(this.time, speed01, this.aliveMap(), this.hurtMap());
+    this.rig.setRudolphLight(this.rudolphLightOn, this.rudolphAlive);
   }
 
   updateMenuCamera(dt) {
@@ -3258,6 +3299,8 @@ export class Game {
   updateAmbientResult(dt) {
     if (!this.cityWorld) return;
     this.cityWorld.tick(this.time, dt, this.camera);
+    const atmo = this.scene.userData.atmosphere;
+    if (atmo) atmo.localFog = 0;
     this.updateCheerAnims(dt);
     this.updatePresentDrops(dt);
     this.updateParticles(dt);
@@ -3286,7 +3329,9 @@ export class Game {
       if (this.accumulator > FIXED * 2) this.accumulator = 0;
       if (this.state === 'playing') {
         this.updateVisuals(dt);
-        this.cityWorld.tick(this.time, dt, this.camera);
+        this.cityWorld.tick(this.time, dt, this.camera, { rudolphOn: this.rudolphLightOn, x: this.player.pos.x, z: this.player.pos.z });
+        const atmo = this.scene.userData.atmosphere;
+        if (atmo) atmo.localFog = this.cityWorld.localFog || 0;
       }
     } else if (st === 'launch') {
       this.updateLaunch(dt);
@@ -3361,6 +3406,7 @@ export class Game {
       fireRocket() { g.fireRocketAction(); return g.debugState(); },
       dust() { g.useFlareDust(); return g.debugState(); },
       toggleView() { g.toggleView(); return g.debugState(); },
+      toggleLight() { g.toggleRudolphLight(); return g.debugState(); },
       pause() { g.openPause(); return g.debugState(); },
       resume() { g.resume(); return g.debugState(); },
       hurtReindeer(id, amount) { g.damageReindeer(id, amount); return g.debugState(); },
@@ -3422,6 +3468,10 @@ export class Game {
     this.player.yaw = yaw;
     this.player.pitch = clamp(pitch, -FLIGHT.maxPitch, FLIGHT.maxPitch);
     this.player.roll = 0;
+    this.player.yawVel = 0;
+    this.player.pitchVel = 0;
+    this.player.rollVel = 0;
+    this.player.rollHold = 0;
     this.player.speed = 0;
     this.pipeline.resetHistory();
     this.shake = 0;
@@ -3443,6 +3493,10 @@ export class Game {
     this.player.yaw = yaw;
     this.player.pitch = clamp(pitch, -FLIGHT.maxPitch, FLIGHT.maxPitch);
     this.player.roll = 0;
+    this.player.yawVel = 0;
+    this.player.pitchVel = 0;
+    this.player.rollVel = 0;
+    this.player.rollHold = 0;
     this.updateCameraRig(0);
     if (this.rig) this.rig.group.updateMatrixWorld(true);
     this.updateReindeerWorld();
@@ -3567,6 +3621,8 @@ export class Game {
       speedFactor: this.speedFactor,
       turnFactor: this.turnFactor,
       rudolphAlive: this.rudolphAlive,
+      rudolphLightOn: this.rudolphLightOn,
+      localFog: this.cityWorld ? this.cityWorld.localFog : 0,
       view: this.view,
       heat: this.heat,
       overheated: this.overheated,

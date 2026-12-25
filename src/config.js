@@ -83,10 +83,13 @@ export const FLIGHT = {
   speedEase: 45,
   throttleStart: 0.65,
   throttleRate: 0.58,
-  maxRollRate: 100 * Math.PI / 180,
-  maxYawRate: 60 * Math.PI / 180,
-  maxPitchRate: 55 * Math.PI / 180,
-  autoLevelRate: 40 * Math.PI / 180,
+  maxRollRate: 105 * Math.PI / 180,
+  maxYawRate: 64 * Math.PI / 180,
+  maxPitchRate: 58 * Math.PI / 180,
+  autoLevelRate: 75 * Math.PI / 180,
+  autoBank: 0.34,
+  rollResponse: 11,
+  lookResponse: 13,
   maxPitch: 65 * Math.PI / 180,
   ceiling: 450,
   groundFail: 1.0,
@@ -136,16 +139,18 @@ export const WEAPONS = {
 };
 
 // Nine reindeer. HUD order. Positions are local to the sleigh rig, forward is -Z.
+// Team shape: 2 columns by 4 rows behind Rudolph, who leads in front, centered.
+const TEAM_X = 3.8;
 export const REINDEER = [
-  { id: 'rudolph', name: 'Rudolph', maxHp: 150, speed: 3.0, steer: 4.5, pos: [0, -2.0, -21.0], isRudolph: true, coat: 0x9a5a32, harness: 0xd42a2a, scale: 1.22 },
-  { id: 'dasher', name: 'Dasher', maxHp: 100, speed: 1.0, steer: 1.5, pos: [-5.0, -2.35, -17.5], coat: 0x8a5130, harness: 0xf2b632, scale: 1.14 },
-  { id: 'dancer', name: 'Dancer', maxHp: 100, speed: 1.0, steer: 1.5, pos: [5.0, -2.35, -17.5], coat: 0x7d4a2d, harness: 0x2f9e5b, scale: 1.14 },
-  { id: 'prancer', name: 'Prancer', maxHp: 100, speed: 1.0, steer: 1.0, pos: [-6.2, -1.9, -23.0], coat: 0x92603c, harness: 0x2f9e5b, scale: 1.13 },
-  { id: 'vixen', name: 'Vixen', maxHp: 100, speed: 1.0, steer: 1.0, pos: [6.2, -1.9, -23.0], coat: 0x84512f, harness: 0xd42a2a, scale: 1.13 },
-  { id: 'comet', name: 'Comet', maxHp: 100, speed: 1.0, steer: 0.75, pos: [-5.2, -1.5, -28.0], coat: 0x8f5b37, harness: 0xf2b632, scale: 1.14 },
-  { id: 'cupid', name: 'Cupid', maxHp: 100, speed: 1.0, steer: 0.75, pos: [5.2, -1.5, -28.0], coat: 0x7c4b2e, harness: 0xf2b632, scale: 1.14 },
-  { id: 'donner', name: 'Donner', maxHp: 125, speed: 1.25, steer: 0.5, pos: [-3.3, -1.1, -32.0], coat: 0x6f4229, harness: 0xd42a2a, scale: 1.18 },
-  { id: 'blitzen', name: 'Blitzen', maxHp: 125, speed: 1.25, steer: 0.5, pos: [3.3, -1.1, -32.0], coat: 0x673d26, harness: 0x2f9e5b, scale: 1.18 },
+  { id: 'rudolph', name: 'Rudolph', maxHp: 150, speed: 3.0, steer: 4.5, pos: [0, -2.0, -36.8], isRudolph: true, coat: 0x9a5a32, harness: 0xd42a2a, scale: 1.22 },
+  { id: 'dasher', name: 'Dasher', maxHp: 100, speed: 1.0, steer: 1.5, pos: [-TEAM_X, -2.0, -17.5], coat: 0x8a5130, harness: 0xf2b632, scale: 1.14 },
+  { id: 'dancer', name: 'Dancer', maxHp: 100, speed: 1.0, steer: 1.5, pos: [TEAM_X, -2.0, -17.5], coat: 0x7d4a2d, harness: 0x2f9e5b, scale: 1.14 },
+  { id: 'prancer', name: 'Prancer', maxHp: 100, speed: 1.0, steer: 1.0, pos: [-TEAM_X, -2.0, -22.3], coat: 0x92603c, harness: 0x2f9e5b, scale: 1.13 },
+  { id: 'vixen', name: 'Vixen', maxHp: 100, speed: 1.0, steer: 1.0, pos: [TEAM_X, -2.0, -22.3], coat: 0x84512f, harness: 0xd42a2a, scale: 1.13 },
+  { id: 'comet', name: 'Comet', maxHp: 100, speed: 1.0, steer: 0.75, pos: [-TEAM_X, -2.0, -27.1], coat: 0x8f5b37, harness: 0xf2b632, scale: 1.14 },
+  { id: 'cupid', name: 'Cupid', maxHp: 100, speed: 1.0, steer: 0.75, pos: [TEAM_X, -2.0, -27.1], coat: 0x7c4b2e, harness: 0xf2b632, scale: 1.14 },
+  { id: 'donner', name: 'Donner', maxHp: 125, speed: 1.25, steer: 0.5, pos: [-TEAM_X, -2.0, -31.9], coat: 0x6f4229, harness: 0xd42a2a, scale: 1.18 },
+  { id: 'blitzen', name: 'Blitzen', maxHp: 125, speed: 1.25, steer: 0.5, pos: [TEAM_X, -2.0, -31.9], coat: 0x673d26, harness: 0x2f9e5b, scale: 1.18 },
 ];
 
 export const TOTAL_SPEED_WEIGHT = REINDEER.reduce((s, r) => s + r.speed, 0);

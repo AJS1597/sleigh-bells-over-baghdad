@@ -107,11 +107,11 @@ export function createSky({ top = 0x1b2c63, horizon = 0xf3a35b, sun = 0xffd9a0, 
         col *= 1.3;
         float sd = max(dot(d, uSunDir), 0.0);
         col += uSun * (pow(sd, 520.0) * 5.0 + pow(sd, 26.0) * 0.7 + pow(sd, 5.0) * 0.18);
-        // sparse stars high above the horizon
+        // sparse stars above the horizon
         vec3 cell = floor(d * 170.0);
         float n = hash(cell);
-        float star = smoothstep(0.9965, 1.0, n) * smoothstep(0.12, 0.5, h) * uStars;
-        col += vec3(star) * (1.2 + 0.4 * sin(n * 90.0));
+        float star = smoothstep(0.9955, 1.0, n) * smoothstep(0.035, 0.3, h) * uStars;
+        col += vec3(star) * (1.6 + 0.5 * sin(n * 90.0));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -264,8 +264,8 @@ export function buildNorthPole(scene, renderer) {
 
   const sky = createSky(skyCfg);
   root.add(sky.mesh, sky.sunSprite);
-  root.add(new THREE.HemisphereLight(0x9bb8ff, 0x4a3d63, 0.7));
-  const sun = new THREE.DirectionalLight(0xd7e5ff, 2.4);
+  root.add(new THREE.HemisphereLight(0x9bb8ff, 0x4a3d63, 0.85));
+  const sun = new THREE.DirectionalLight(0xd7e5ff, 1.55);
   sun.position.set(-80, 120, 60);
   root.add(sun);
   root.add(sun.target);
@@ -658,10 +658,10 @@ export function buildBifrost(scene, renderer) {
 export const CITY_LAYOUTS = {
   baghdad: {
     flag: 'iraq', seed: 1207, radius: 880, arrival: { x: 0, y: 158, z: 720 },
-    sky: { top: 0x1a2b66, horizon: 0xf3a35b, sun: 0xffdba6, sunDir: [-0.5, 0.2, -0.8], stars: 0.35 },
-    fog: { color: 0xe6a06a, near: 190, far: 1550 },
-    ground: 0xc8a36d, road: 0x5a5148, palette: [0xead3ad, 0xd9b78b, 0xe8c9a0, 0xf1e0c2, 0xc99b6c, 0xd4a373],
-    hemi: [0xffd9b0, 0x7a5a44, 1.9], sunLight: [0xffd7a3, 2.6], sunPos: [-180, 220, -260],
+    sky: { top: 0x040a1d, horizon: 0x162a52, sun: 0xd2e2ff, sunDir: [-0.42, 0.55, -0.72], stars: 1.0 },
+    fog: { color: 0x0d1730, near: 110, far: 1150, strength: 0.58 },
+    ground: 0x4d5568, road: 0x24272e, palette: [0x6a6672, 0x5e6274, 0x746c78, 0x676a7c, 0x585c6e, 0x62647a],
+    hemi: [0x6f86c8, 0x1c2238, 1.9], sunLight: [0xbcd0ff, 1.55], sunPos: [-180, 220, -260],
     river: {
       points: [[-940, -260], [-560, -190], [-200, -104], [0, -118], [120, -150], [360, -96], [450, -80], [900, -160]],
       width: 46,
@@ -692,10 +692,10 @@ export const CITY_LAYOUTS = {
   },
   fallujah: {
     flag: 'iraq', seed: 2203, radius: 880, arrival: { x: 0, y: 158, z: 700 },
-    sky: { top: 0x24306e, horizon: 0xf7a55f, sun: 0xffd391, sunDir: [-0.55, 0.16, -0.8], stars: 0.45 },
-    fog: { color: 0xe9a36a, near: 180, far: 1500 },
-    ground: 0xcfaa70, road: 0x584f47, palette: [0xe0c08f, 0xd2a875, 0xc99862, 0xead6b2, 0xbe8e5f, 0xd9b98a],
-    hemi: [0xffd2a0, 0x7c5a43, 1.9], sunLight: [0xffd08f, 2.7], sunPos: [-200, 190, -250],
+    sky: { top: 0x050b1c, horizon: 0x182c52, sun: 0xd6e3ff, sunDir: [-0.45, 0.5, -0.74], stars: 1.1 },
+    fog: { color: 0x0c162e, near: 100, far: 1100, strength: 0.6 },
+    ground: 0x50566a, road: 0x25272c, palette: [0x686672, 0x5c6072, 0x706a7a, 0x656878, 0x565a6c, 0x606276],
+    hemi: [0x6e86c6, 0x1e2438, 1.9], sunLight: [0xc0d2ff, 1.5], sunPos: [-200, 190, -250],
     river: {
       points: [[780, -950], [640, -470], [690, -190], [706, 20], [660, 300], [610, 470], [650, 720], [700, 950]],
       width: 44,
@@ -731,10 +731,10 @@ export const CITY_LAYOUTS = {
   telAviv: {
     flag: 'israel', seed: 3301, radius: 835, arrival: { x: 0, y: 160, z: 655 },
     final: { x: 1790, z: 0, radius: 390 },
-    sky: { top: 0x0e2350, horizon: 0xf4a26c, sun: 0xffd6a0, sunDir: [-0.82, 0.12, -0.35], stars: 0.75 },
-    fog: { color: 0xe3a07c, near: 180, far: 1500 },
-    ground: 0xd8cfc0, road: 0x4f545c, palette: [0xf2efe8, 0xe8e2d8, 0xf7f3ec, 0xded8ce, 0xebe4d8, 0xf4efe4],
-    hemi: [0xffd3b0, 0x5a5f79, 1.85], sunLight: [0xffc58f, 2.5], sunPos: [-260, 150, -160],
+    sky: { top: 0x060d22, horizon: 0x1b3158, sun: 0xd8e6ff, sunDir: [-0.62, 0.48, -0.62], stars: 1.15 },
+    fog: { color: 0x0d1934, near: 110, far: 1150, strength: 0.55 },
+    ground: 0x5b6274, road: 0x262a31, palette: [0x70768a, 0x676d80, 0x7a7f92, 0x606779, 0x6d7386, 0x757a8c],
+    hemi: [0x7088cc, 0x232a46, 1.85], sunLight: [0xc4d4ff, 1.55], sunPos: [-260, 150, -160],
     houseSites: [
       { x: -520, z: 300, rot: 1, final: false }, { x: -280, z: 480, rot: 0, final: false }, { x: 120, z: 420, rot: 3, final: false },
       { x: 420, z: 280, rot: 2, final: false }, { x: -380, z: -260, rot: 0, final: false }, { x: 220, z: -420, rot: 1, final: false },
@@ -851,7 +851,7 @@ function createBuildingInstances(root, entries, rng) {
       const rh = 1.2 + rng() * 2.2;
       roofEntries.push({
         x: e.x + (rng() - 0.5) * (e.w - rw - 3), z: e.z + (rng() - 0.5) * (e.d - rd - 3),
-        y: e.h + rh / 2, w: rw, h: rh, d: rd, color: detailColors[Math.floor(rng() * detailColors.length)],
+        y: e.h + rh / 2 - 0.12, w: rw, h: rh, d: rd, color: detailColors[Math.floor(rng() * detailColors.length)],
         ry: 0,
       });
     }
@@ -869,7 +869,7 @@ function createBuildingInstances(root, entries, rng) {
         for (const s of [-1, 1]) {
           const lit = rng() < 0.62;
           windows.push({
-            x, y: wy, z: e.z + s * (e.d / 2 + 0.07), w: 1.5, h: 2.0, d: 0.12,
+            x, y: wy, z: e.z + s * (e.d / 2 + 0.16), w: 1.5, h: 2.0, d: 0.22,
             color: lit ? (rng() < 0.08 ? accentWindows[Math.floor(rng() * accentWindows.length)] : warmWindows[Math.floor(rng() * warmWindows.length)]) : darkWindow,
           });
         }
@@ -881,7 +881,7 @@ function createBuildingInstances(root, entries, rng) {
         for (const s of [-1, 1]) {
           const lit = rng() < 0.62;
           windows.push({
-            x: e.x + s * (e.w / 2 + 0.07), y: wy, z: wz, w: 0.12, h: 2.0, d: 1.5,
+            x: e.x + s * (e.w / 2 + 0.16), y: wy, z: wz, w: 0.22, h: 2.0, d: 1.5,
             color: lit ? (rng() < 0.08 ? accentWindows[Math.floor(rng() * accentWindows.length)] : warmWindows[Math.floor(rng() * warmWindows.length)]) : darkWindow,
           });
         }
@@ -1026,20 +1026,20 @@ function makeStrip(pointsA, pointsB, yA, yB, material) {
 function buildTunnelVisual(root, data) {
   const S = data.samples;
   const n = S.length;
-  const concrete = lambert(0x3d444f, { side: THREE.DoubleSide, kind: 'concrete', repeat: [1, 1] });
-  const ceilingMat = lambert(0x252b35, { side: THREE.DoubleSide, kind: 'concrete', repeat: [1, 1] });
-  const floorMat = lambert(0x20252e, { side: THREE.DoubleSide, kind: 'road', repeat: [1, 1] });
+  const concrete = lambert(0x626b78, { side: THREE.DoubleSide, kind: 'concrete', repeat: [1, 1] });
+  const ceilingMat = lambert(0x3f4652, { side: THREE.DoubleSide, kind: 'concrete', repeat: [1, 1] });
+  const floorMat = lambert(0x343a45, { side: THREE.DoubleSide, kind: 'road', repeat: [1, 1] });
 
   const leftPts = S.map((s) => ({ x: s.x + s.leftX * s.hw, z: s.z + s.leftZ * s.hw }));
   const rightPts = S.map((s) => ({ x: s.x - s.leftX * s.hw, z: s.z - s.leftZ * s.hw }));
   // Walls
-  root.add(makeStrip(leftPts, leftPts, () => 0.1, (i) => S[i].h, concrete));
-  root.add(makeStrip(rightPts, rightPts, () => 0.1, (i) => S[i].h, concrete));
+  root.add(makeStrip(leftPts, leftPts, () => 0.2, (i) => S[i].h, concrete));
+  root.add(makeStrip(rightPts, rightPts, () => 0.2, (i) => S[i].h, concrete));
   // Ceiling and floor
   root.add(makeStrip(leftPts, rightPts, (i) => S[i].h, (i) => S[i].h, ceilingMat));
   const leftFloor = S.map((s) => ({ x: s.x + s.leftX * (s.hw + 1.0), z: s.z + s.leftZ * (s.hw + 1.0) }));
   const rightFloor = S.map((s) => ({ x: s.x - s.leftX * (s.hw + 1.0), z: s.z - s.leftZ * (s.hw + 1.0) }));
-  root.add(makeStrip(leftFloor, rightFloor, () => 0.13, () => 0.13, floorMat));
+  root.add(makeStrip(leftFloor, rightFloor, () => 0.2, () => 0.2, floorMat));
 
   // Ribs / wall strip lights / ceiling lights / center guide lights
   const cyan = basic(0x7ff2d0, { toneMapped: false });
@@ -1126,19 +1126,44 @@ function buildTunnelVisual(root, data) {
 // City world
 // ---------------------------------------------------------------------------
 
+let _fogBlobTex = null;
+function fogBlobTexture() {
+  if (_fogBlobTex) return _fogBlobTex;
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  // A few overlapping soft blobs give an irregular puff shape.
+  const blobs = [[64, 64, 56], [40, 52, 34], [88, 60, 32], [60, 88, 34], [82, 90, 26], [30, 80, 24]];
+  for (const [x, y, r] of blobs) {
+    const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, 'rgba(255,255,255,0.5)');
+    gr.addColorStop(0.45, 'rgba(255,255,255,0.28)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gr;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData.shared = true;
+  _fogBlobTex = tex;
+  return tex;
+}
+
 export function buildCity(scene, renderer, cityId) {
   const layout = CITY_LAYOUTS[cityId] || CITY_LAYOUTS.baghdad;
   const rng = mulberry32(layout.seed);
   const root = new THREE.Group();
   scene.add(root);
   scene.background = new THREE.Color(layout.sky.top);
-  applySceneEnvironment(scene, renderer, layout.sky, { ...layout.fog, strength: 0.5 }, { ground: layout.ground, intensity: 0.62 });
+  applySceneEnvironment(scene, renderer, layout.sky, { ...layout.fog, strength: layout.fog.strength ?? 0.6 }, { ground: layout.ground, intensity: layout.envIntensity ?? 0.62 });
 
   // Sky and lights
   const sky = createSky(layout.sky);
   const sunDirVec = new THREE.Vector3(...layout.sky.sunDir).normalize();
   root.add(sky.mesh, sky.sunSprite);
-  root.add(new THREE.HemisphereLight(layout.hemi[0], layout.hemi[1], layout.hemi[2] * 0.3));
+  root.add(new THREE.HemisphereLight(layout.hemi[0], layout.hemi[1], layout.hemi[2] * (layout.hemiFactor ?? 0.42)));
   const sunLight = new THREE.DirectionalLight(layout.sunLight[0], layout.sunLight[1]);
   sunLight.position.set(...layout.sunPos);
   root.add(sunLight);
@@ -1150,11 +1175,12 @@ export function buildCity(scene, renderer, cityId) {
   scene.userData.lightDir = lightDirVec.clone();
   scene.userData.shadowExtent = 115;
 
-  // Ground plane
+  // Ground plane (stops at the promenade on the coast so it never fights the sea)
   const groundMat = lambert(layout.ground, { side: THREE.DoubleSide, kind: 'sand', repeat: 85 });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(4600, 4600), groundMat);
+  const groundMinX = layout.sea ? layout.sea.promenadeX + 32 : null;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(groundMinX !== null ? 3980 : 4600, 4600), groundMat);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(layout.final ? 900 : 0, 0, 0);
+  ground.position.set(groundMinX !== null ? groundMinX + 1990 : 0, 0, 0);
   ground.userData.noCastShadow = true;
   root.add(ground);
   const waterAnims = [];
@@ -1168,9 +1194,9 @@ export function buildCity(scene, renderer, cityId) {
   let riverSamples = [];
   if (layout.river) {
     const curve = new THREE.CatmullRomCurve3(layout.river.points.map(([x, z]) => new THREE.Vector3(x, 0, z)));
-    root.add(flatRibbon(curve, layout.river.width + 16, 0.055, lambert(0xb99a70, { side: THREE.DoubleSide, kind: 'sand', repeat: 4 }), 72));
+    root.add(flatRibbon(curve, layout.river.width + 16, 0.08, lambert(0xb99a70, { side: THREE.DoubleSide, kind: 'sand', repeat: 4 }), 72));
     const riverWater = waterMaterial({ color: 0x1d6a84, repeatX: 4, repeatY: 1 });
-    const riverMesh = flatRibbon(curve, layout.river.width, 0.085, riverWater.material, 72);
+    const riverMesh = flatRibbon(curve, layout.river.width, 0.17, riverWater.material, 72);
     riverMesh.userData.noCastShadow = true;
     root.add(riverMesh);
     waterAnims.push({ ...riverWater.maps, ax: 0.007, ay: 0.014 });
@@ -1183,13 +1209,15 @@ export function buildCity(scene, renderer, cityId) {
   if (layout.sea) {
     const sea = layout.sea;
     const seaWater = waterMaterial({ color: 0x1a5f84, repeatX: 70, repeatY: 190, roughness: 0.06 });
-    const seaMesh = addBox(root, 1040, 0.08, 2800, seaWater.material, sea.x - 20, 0.09, 300);
+    // Sea ends at beachX - 22; beach, promenade, and ground tile edge to edge with no overlaps.
+    const seaEdge = sea.beachX - 22;
+    const seaMesh = addBox(root, 1040, 0.08, 2800, seaWater.material, seaEdge - 520, 0.07, 300);
     seaMesh.userData.noCastShadow = true;
     waterAnims.push({ ...seaWater.maps, ax: 0.004, ay: 0.009 });
-    addBox(root, 44, 0.09, 2800, lambert(0xe8d3a4, { kind: 'sand', repeat: [3, 160] }), sea.beachX, 0.075, 300);
-    addBox(root, 64, 0.09, 2800, lambert(0xcdb99e, { kind: 'concrete', repeat: [5, 160] }), sea.promenadeX, 0.065, 300);
+    addBox(root, 64, 0.12, 2800, lambert(0xe8d3a4, { kind: 'sand', repeat: [3, 160] }), sea.beachX + 10, 0.1, 300);
+    addBox(root, 72, 0.12, 2800, lambert(0xcdb99e, { kind: 'concrete', repeat: [5, 160] }), sea.promenadeX - 2, 0.13, 300);
     // White surf line along the shore
-    addBox(root, 3.0, 0.1, 2800, basic(0xf4fbff, { toneMapped: false }), -802, 0.1, 300);
+    addBox(root, 3.0, 0.1, 2800, basic(0xf4fbff, { toneMapped: false }), -803, 0.21, 300);
   }
 
   // Bridges and overpasses
@@ -1334,8 +1362,11 @@ export function buildCity(scene, renderer, cityId) {
   const roadMat = lambert(layout.road, { side: THREE.DoubleSide, kind: 'road', repeat: [1, 1] });
   const hxMin = layout.sea ? layout.sea.promenadeX + 22 : -roadExtent;
   const hxMax = roadExtent;
-  addBox(root, hxMax - hxMin, 0.09, roadW, roadMat, (hxMin + hxMax) / 2, 0.035, 0);
-  addBox(root, roadW, 0.09, roadExtent * 2, roadMat, 0, 0.036, 0);
+  addBox(root, hxMax - hxMin, 0.11, roadW, roadMat, (hxMin + hxMax) / 2, 0.055, 0);
+  // Two legs for the cross road so the junction has no overlapping road tops.
+  const legLen = roadExtent - roadW / 2;
+  addBox(root, roadW, 0.11, legLen, roadMat, 0, 0.055, roadW / 2 + legLen / 2);
+  addBox(root, roadW, 0.11, legLen, roadMat, 0, 0.055, -roadW / 2 - legLen / 2);
   const dashList = [];
   for (let z = -roadExtent + 18; z < roadExtent - 18; z += 18) {
     if (Math.abs(z) < 34) continue;
@@ -1352,7 +1383,7 @@ export function buildCity(scene, renderer, cityId) {
     const dashes = new THREE.InstancedMesh(UNIT_BOX, dashMat, dashList.length);
     const dm = new THREE.Object3D();
     dashList.forEach((d, i) => {
-      dm.position.set(d.x, 0.1, d.z);
+      dm.position.set(d.x, 0.165, d.z);
       dm.rotation.set(0, 0, 0);
       dm.scale.set(d.w, 0.05, d.d);
       dm.updateMatrix();
@@ -1472,6 +1503,44 @@ export function buildCity(scene, renderer, cityId) {
   });
   const mainHouseCount = houses.filter((h) => !h.finalDistrict).length;
 
+  // Fog pockets: slow drifting mist banks. Rudolph's light clears them as you pass.
+  const fogPockets = [];
+  const fogSpots = [];
+  layout.houseSites.forEach((s, i) => {
+    if (i % 2 === 0) fogSpots.push({ x: s.x, z: s.z, r: 72 + rng() * 26 });
+  });
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + 0.6 + rng() * 0.5;
+    const rr = layout.radius * (0.35 + rng() * 0.5);
+    const x = Math.cos(a) * rr;
+    const z = Math.sin(a) * rr * (layout.final ? 0.8 : 1);
+    if (layout.sea && x < layout.sea.promenadeX + 90) continue;
+    fogSpots.push({ x, z, r: 66 + rng() * 40 });
+  }
+  if (layout.final) {
+    fogSpots.push({ x: layout.final.x - 20, z: 0, r: 92 }, { x: layout.final.x + 40, z: 140, r: 78 });
+  }
+  const fogTex = fogBlobTexture();
+  for (const spot of fogSpots) {
+    const mat = new THREE.SpriteMaterial({ map: fogTex, color: 0x6f82ab, transparent: true, opacity: 0.5, depthWrite: false });
+    const sprites = [];
+    for (let i = 0; i < 14; i++) {
+      const a = rng() * Math.PI * 2;
+      const rr = Math.sqrt(rng()) * spot.r * 0.72;
+      const bx = spot.x + Math.cos(a) * rr;
+      const bz = spot.z + Math.sin(a) * rr;
+      const by = 8 + rng() * 30;
+      const sprite = new THREE.Sprite(mat);
+      const sc = 42 + rng() * 46;
+      sprite.scale.set(sc * (1.15 + rng() * 0.5), sc * (0.62 + rng() * 0.25), 1);
+      sprite.position.set(bx, by, bz);
+      sprite.renderOrder = 2;
+      root.add(sprite);
+      sprites.push({ sprite, bx, bz, ph: rng() * 6.28, sp: 0.05 + rng() * 0.08, ax: 6 + rng() * 12, az: 5 + rng() * 10 });
+    }
+    fogPockets.push({ x: spot.x, z: spot.z, r: spot.r, mat, baseOpacity: 0.5, clear: 1, sprites });
+  }
+
   // Ground slots (filled in spawn order by the game; each holds at most one unit)
   const groundSlots = layout.groundSlots.map((s, i) => ({ ...s, index: i, used: false, unit: null }));
 
@@ -1564,7 +1633,7 @@ export function buildCity(scene, renderer, cityId) {
   const cheerMatMain = new THREE.MeshBasicMaterial({ color: 0xf7fbff, transparent: true, opacity: 0, depthWrite: false });
   const cheerMain = new THREE.Mesh(new THREE.CircleGeometry(layout.final ? 822 : layout.radius - 10, 48), cheerMatMain);
   cheerMain.rotation.x = -Math.PI / 2;
-  cheerMain.position.y = 0.16;
+  cheerMain.position.y = 0.36;
   cheerMain.renderOrder = 1;
   root.add(cheerMain);
   let cheerMatFinal = null;
@@ -1572,7 +1641,7 @@ export function buildCity(scene, renderer, cityId) {
     cheerMatFinal = new THREE.MeshBasicMaterial({ color: 0xf7fbff, transparent: true, opacity: 0, depthWrite: false });
     const fc = new THREE.Mesh(new THREE.CircleGeometry(layout.final.radius - 8, 40), cheerMatFinal);
     fc.rotation.x = -Math.PI / 2;
-    fc.position.set(layout.final.x, 0.165, layout.final.z);
+    fc.position.set(layout.final.x, 0.38, layout.final.z);
     fc.renderOrder = 1;
     root.add(fc);
   }
@@ -1659,16 +1728,40 @@ export function buildCity(scene, renderer, cityId) {
   const world = {
     cityId, layout, root, sky, colliders, houses, mainHouseCount, groundSlots, tunnel, domes, snowMain, snowFinal, cheerMain,
     mainRadius, finalCenter, rallyPoints: layout.tunnel ? layout.tunnel.controls.map(([x, z]) => ({ x, z })) : [],
-    cheer: 0, cheerTarget: 0,
+    cheer: 0, cheerTarget: 0, localFog: 0,
     isInsideBoundary, projectToBoundary, tunnelCrash, buildingCrash, openTunnel, retireDome, domesRemaining,
     setCheer(v) { world.cheerTarget = clamp(v, 0, 1); },
     isTunnelOpen() { return !!(tunnel && tunnel.open); },
-    tick(t, dt, camera) {
+    tick(t, dt, camera, env) {
       // Sky follows the camera so the horizon stays fixed.
       if (camera) {
         sky.mesh.position.set(camera.position.x, 0, camera.position.z);
         sky.sunSprite.position.copy(camera.position).setY(0).addScaledVector(sunDirVec, 1900);
       }
+      // Fog pockets drift; Rudolph's light thins them and clears the screen mist.
+      const hasPlayer = !!(env && typeof env.x === 'number' && typeof env.z === 'number');
+      const px = hasPlayer ? env.x : 0;
+      const pz = hasPlayer ? env.z : 0;
+      const lightOn = !!(env && env.rudolphOn);
+      let localFog = 0;
+      for (const pocket of fogPockets) {
+        let inside = 0;
+        let d = Infinity;
+        if (hasPlayer) {
+          d = Math.hypot(px - pocket.x, pz - pocket.z);
+          inside = clamp(1 - Math.max(0, d - pocket.r * 0.5) / (pocket.r * 0.55), 0, 1);
+        }
+        const clearTarget = lightOn && d < pocket.r + 26 ? 0.1 : 1;
+        pocket.clear += (clearTarget - pocket.clear) * Math.min(1, dt * 2.6);
+        pocket.mat.opacity = pocket.baseOpacity * pocket.clear;
+        pocket.mat.rotation = Math.sin(t * 0.1 + pocket.x * 0.013) * 0.3;
+        if (inside > 0) localFog = Math.max(localFog, inside * (lightOn ? 0.12 : 1));
+        for (const s of pocket.sprites) {
+          s.sprite.position.x = s.bx + Math.sin(t * s.sp + s.ph) * s.ax;
+          s.sprite.position.z = s.bz + Math.cos(t * s.sp * 0.8 + s.ph) * s.az;
+        }
+      }
+      world.localFog = localFog;
       for (const w of waterAnims) {
         w.normalMap.offset.set((t * w.ax) % 1, (t * w.ay) % 1);
         w.roughnessMap.offset.set((t * w.ax * 0.6) % 1, (t * w.ay * 0.6) % 1);

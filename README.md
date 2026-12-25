@@ -15,7 +15,8 @@ Desktop browsers with a mouse and keyboard are the primary target. Touch control
 - **Campaign:** Baghdad (8 houses, 16 threats) → Fallujah (8 houses, 18 threats) → Tel Aviv (10 houses, 20 threats). Winning a city unlocks the next one, and progress is saved in the browser.
 - **Delivery:** Each undelivered house has a wide ring above it. Fly through the ring to drop a present automatically. Presents are unlimited.
 - **Threats:** Fighters, RPG teams, mortar crews, drones, anti-air guns, missile trucks, and Iron Dome batteries take multiple hits. Transformed threats become Christmas objects and release a pickup that restores 15 sleigh health and adds 1 flare dust.
-- **Reindeer:** All nine reindeer have individual health. Losing one removes it from the formation, lowers speed or steering for the rest of the city, and marks its HUD row "Lost." Rudolph is the front-center lead with a lit nose; losing him also reduces lock-on range, cone, and speed.
+- **Reindeer:** All nine reindeer have individual health. Losing one removes it from the formation, lowers speed or steering for the rest of the city, and marks its HUD row "Lost." Eight reindeer fly in a 2 by 4 grid behind Rudolph, the front-center lead. Rudolph's nose and light are brighter; losing him also reduces lock-on range, cone, and speed.
+- **Night and fog:** Cities are moonlit and hazy. Fog banks drift over parts of the map. Rudolph's light (H) clears the fog where you fly and lights the way ahead.
 - **Weapons:** The blaster fires 10 shots per second with a heat ring on the reticle. Present rockets require a lock and cannot be resupplied in a city. Flare dust diverts inbound homing missiles within 150 m.
 - **Fail states:** The city fails if all reindeer are lost, sleigh health reaches zero, or the sleigh touches the ground, a building, or tunnel geometry. The HUD shows no timer, score, or minimap during flight.
 - **Tel Aviv finale:** Three Iron Dome batteries fire homing interceptors. Transforming all three ends the dome shimmer with an aurora and snowfall and opens a tunnel. Flying through the tunnel reveals the final district and its last wave. Winning starts a five-second victory flight and completes the campaign.
@@ -31,6 +32,7 @@ Desktop browsers with a mouse and keyboard are the primary target. Touch control
 | Space | Present rocket (when locked) |
 | Ctrl | Flare dust |
 | V | Toggle Reins view / Aim view |
+| H | Toggle Rudolph's light |
 | Esc or P | Pause |
 | Tab / Enter / arrows | Menu and settings navigation |
 
@@ -61,7 +63,7 @@ The production build is written to `dist/`.
 ## Tech and assets
 
 - Three.js for rendering and Vite for the dev server and build.
-- Rendering pipeline (`src/render.js`): procedural HDR sky environment lighting (PMREM), physically based materials with generated normal and roughness maps, sun shadow maps, screen-space contact shadows and ambient occlusion, aerial perspective with sun scattering, ACES filmic tone mapping, subtle bloom, temporal anti-aliasing with motion jitter, velocity-based motion blur, FXAA, and a light film grade. Internal resolution scales down automatically when frame time stays high.
+- Rendering pipeline (`src/render.js`): procedural HDR sky environment lighting (PMREM), physically based materials with generated normal and roughness maps, moon shadow maps, screen-space contact shadows and ambient occlusion, aerial perspective with fog pockets and moon scattering, ACES filmic tone mapping, subtle bloom, temporal anti-aliasing with motion jitter, velocity-based motion blur, FXAA, and a light film grade. Internal resolution scales down automatically when frame time stays high.
 - No backend, accounts, analytics, ads, telemetry, or network calls during play.
 - All models, textures, environment maps, flags, UI, and sound effects are generated in code. Music is synthesized from public-domain carols, including Carol of the Bells and Jingle Bells. No copyrighted recordings, lyrics, or South Park content are used.
 - Radio is a single Elf Dispatch line with code-generated gibberish voice and auto-fading subtitles. It never repeats a number already shown on the HUD.

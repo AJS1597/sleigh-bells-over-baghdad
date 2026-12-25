@@ -416,10 +416,24 @@ export function createPlayerRig() {
   addBox(sleigh, 2.2, 1.15, 1.4, red, 0, -2.05, -1.0);
   addBox(sleigh, 2.24, 0.2, 1.45, whiteFur, 0, -1.48, -1.05);
 
+  // Wooden floor spanning the whole sleigh well
+  const floorMat = lambert(0x4a2c1d, { kind: 'wood' });
+  addBox(sleigh, 2.36, 0.16, 3.95, floorMat, 0, -2.16, -2.72);
+  for (const side of [-1, 1]) {
+    addBox(sleigh, 0.1, 0.08, 3.55, gold, side * 1.1, -2.04, -2.72);
+  }
+  // Floor boards
+  for (const x of [-0.7, -0.24, 0.24, 0.7]) {
+    addBox(sleigh, 0.035, 0.03, 3.9, deepRed, x, -2.07, -2.72);
+  }
+
   // Side panels and gold-rimmed rails
   for (const side of [-1, 1]) {
     addBox(sleigh, 0.16, 1.12, 2.7, red, side * 1.28, -1.66, -2.95);
     addBox(sleigh, 0.14, 0.14, 2.85, gold, side * 1.28, -1.07, -2.95);
+    // Front corner connectors: join the side panels to the dash
+    addBox(sleigh, 0.16, 1.12, 0.58, red, side * 1.23, -1.66, -4.52, side * 0.22, 0, 0);
+    addBox(sleigh, 0.16, 0.14, 0.62, gold, side * 1.23, -1.07, -4.52, side * 0.22, 0, 0);
     const curvePts = [
       new THREE.Vector3(side * 1.28, -1.05, -1.4),
       new THREE.Vector3(side * 1.28, -0.9, -2.8),
@@ -443,6 +457,9 @@ export function createPlayerRig() {
       addSphere(sleigh, 0.13, basic(i % 2 ? 0xffd166 : 0xef3e36), side * 1.27, y + 0.2, z, 1, 1, 1, 6);
     }
   }
+
+  // Toe kick joining the floor front edge to the dash underside
+  addBox(sleigh, 2.36, 0.26, 0.18, deepRed, 0, -1.99, -4.68);
 
   // Front rail crossbar
   addSphere(sleigh, 0.16, gold, 0, -0.68, -5.55, 1.5, 1.5, 1.5, 7);
@@ -540,6 +557,31 @@ export function createPlayerRig() {
   }
   refreshReins(Object.fromEntries(REINDEER.map((r) => [r.id, true])));
 
+  // Rudolph's light: a forward spotlight and a brighter nose.
+  const rudolphRig = teamRigs.rudolph;
+  const beam = new THREE.SpotLight(0xffe0d4, 0, 430, 0.5, 0.85, 1.6);
+  beam.position.set(0, -0.35, -37.6);
+  beam.target.position.set(0, -2.8, -118);
+  beam.visible = false;
+  visualRoot.add(beam, beam.target);
+  function setRudolphLight(on, alive = true) {
+    const active = !!on && !!alive;
+    beam.visible = active;
+    beam.intensity = active ? 1500 : 0;
+    if (rudolphRig) {
+      if (rudolphRig.noseLight) {
+        rudolphRig.noseLight.intensity = alive ? (active ? 150 : 22) : 0;
+        rudolphRig.noseLight.distance = active ? 62 : 26;
+        rudolphRig.noseLight.decay = active ? 1.65 : 1.8;
+      }
+      if (rudolphRig.noseHalo) rudolphRig.noseHalo.material.opacity = alive ? (active ? 1 : 0.72) : 0;
+      if (rudolphRig.nose) rudolphRig.nose.visible = !!alive;
+    }
+  }
+  setRudolphLight(false, true);
+  // The rig never casts shadows: no harsh moving shadows on the sleigh and team.
+  visualRoot.traverse((o) => { if (o.isMesh) o.userData.noCastShadow = true; });
+
   function setView(view) {
     visualRoot.visible = view === 'reins';
   }
@@ -566,8 +608,10 @@ export function createPlayerRig() {
     teamRigs,
     muzzle,
     muzzleFlash,
+    beam,
     refreshReins,
     setView,
+    setRudolphLight,
     animate,
   };
 }
@@ -599,22 +643,22 @@ export function createHouseModel({ palette = [0xf2e6d0, 0xe8d3ad, 0xf7f2ea], fla
   addBox(g, w + 0.12, 0.22, d + 0.12, trimMat, 0, h - 0.7, 0);
 
   // Door and step (front is +Z)
-  addBox(g, 1.7, 3.0, 0.22, darkMat, -w * 0.18, 1.5, d / 2 + 0.08);
-  addBox(g, 1.35, 2.75, 0.12, lambert(0x7a4a2c, { kind: 'wood' }), -w * 0.18, 1.45, d / 2 + 0.19);
+  addBox(g, 1.7, 3.0, 0.26, darkMat, -w * 0.18, 1.5, d / 2 + 0.13);
+  addBox(g, 1.35, 2.75, 0.12, lambert(0x7a4a2c, { kind: 'wood' }), -w * 0.18, 1.45, d / 2 + 0.3);
   addBox(g, 2.3, 0.26, 1.1, trimMat, -w * 0.18, 0.13, d / 2 + 0.55);
-  addSphere(g, 0.1, basic(0xf2c14e), -w * 0.18 + 0.48, 1.48, d / 2 + 0.27, 1, 1, 1, 6);
+  addSphere(g, 0.1, basic(0xf2c14e), -w * 0.18 + 0.48, 1.48, d / 2 + 0.38, 1, 1, 1, 6);
 
   // Windows: front and sides, two floors
   const rows = h > 9 ? [2.3, 5.6] : [2.6, h - 2.2];
   for (const y of rows) {
     for (const x of [-w * 0.34, w * 0.08, w * 0.32]) {
-      addBox(g, 1.35, 1.65, 0.16, (variant + Math.round(x)) % 3 === 0 ? coolWindowMat : windowMat, x, y, d / 2 + 0.05);
-      addBox(g, 0.09, 1.65, 0.2, darkMat, x, y, d / 2 + 0.08);
+      addBox(g, 1.35, 1.65, 0.18, (variant + Math.round(x)) % 3 === 0 ? coolWindowMat : windowMat, x, y, d / 2 + 0.12);
+      addBox(g, 0.09, 1.65, 0.14, darkMat, x, y, d / 2 + 0.25);
     }
     for (const side of [-1, 1]) {
       for (const z of [-d * 0.28, d * 0.12]) {
-        addBox(g, 0.16, 1.5, 1.25, windowMat, side * (w / 2 + 0.05), y, z);
-        addBox(g, 0.2, 1.5, 0.09, darkMat, side * (w / 2 + 0.08), y, z);
+        addBox(g, 0.18, 1.5, 1.25, windowMat, side * (w / 2 + 0.12), y, z);
+        addBox(g, 0.14, 1.5, 0.09, darkMat, side * (w / 2 + 0.25), y, z);
       }
     }
   }
@@ -665,15 +709,15 @@ export function createHouseModel({ palette = [0xf2e6d0, 0xe8d3ad, 0xf7f2ea], fla
     }
   }
   // Warm doorway glow panel
-  addBox(lights, 1.5, 0.16, 0.16, basic(0xffe7a8, { toneMapped: false }), -w * 0.18, 3.08, d / 2 + 0.22);
+  addBox(lights, 1.5, 0.16, 0.16, basic(0xffe7a8, { toneMapped: false }), -w * 0.18, 3.16, d / 2 + 0.38);
   lights.visible = false;
   g.add(lights);
 
   // Wreath on door
   const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.15, 5, 10), lambert(0x1f8a4c, { kind: 'foliage' }));
-  wreath.position.set(-w * 0.18, 2.15, d / 2 + 0.32);
+  wreath.position.set(-w * 0.18, 2.15, d / 2 + 0.46);
   g.add(wreath);
-  addSphere(g, 0.13, basic(0xd62828), -w * 0.18, 2.15, d / 2 + 0.47, 1, 1, 1, 6);
+  addSphere(g, 0.13, basic(0xd62828), -w * 0.18, 2.15, d / 2 + 0.62, 1, 1, 1, 6);
 
   return { group: g, snowCap, lights, width: w, height: h, depth: d };
 }
@@ -695,7 +739,7 @@ export function createDeliveryRing(radius = 24) {
   }
   // Soft light shaft (scene effect; additive is fine in 3D)
   const shaftMat = new THREE.MeshBasicMaterial({
-    color: 0xffe6a8, transparent: true, opacity: 0.07, side: THREE.DoubleSide,
+    color: 0xffe6a8, transparent: true, opacity: 0.035, side: THREE.DoubleSide,
     depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
   });
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.72, 88, 32, 1, true), shaftMat);

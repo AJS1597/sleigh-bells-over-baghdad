@@ -12,7 +12,7 @@ function starSvg(filled) {
 
 const CONTROL_LINES = [
   'Mouse: yaw and pitch. W and S: throttle. A and D: roll.',
-  'Left click: blaster. Space: rocket. Ctrl: flare dust. V: view.',
+  'Left click: blaster. Space: rocket. Ctrl: flare dust. V: view. H: Rudolph\'s light.',
 ];
 
 export class UI {
