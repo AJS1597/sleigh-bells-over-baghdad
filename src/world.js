@@ -389,9 +389,11 @@ export function buildNorthPole(scene) {
 
   // Candy arch gates over the runway
   function addRunwayArch(z, centerY, span) {
+    const legH = centerY + 2.0;
+    const segH = legH / 6;
     for (const side of [-1, 1]) {
       for (let i = 0; i < 6; i++) {
-        addCylinder(root, 1.15, 1.15, 2.0, 8, i % 2 ? cream : red, side * span, centerY - 10 + i * 2.0 + 1.0, z);
+        addCylinder(root, 1.15, 1.15, segH, 8, i % 2 ? cream : red, side * span, i * segH + segH / 2, z);
       }
       addSphere(root, 1.8, basic(0xffd166, { toneMapped: false }), side * span, centerY + 2.6, z, 1, 1, 1, 8);
     }

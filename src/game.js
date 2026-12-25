@@ -1105,12 +1105,12 @@ export class Game {
     const stick = this.getStick(true, dt);
     const sx = stick.x;
     const sy = stick.y;
-    const rudder = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
+    const rollInput = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
     const turnF = this.turnFactor;
-    const bankTarget = -sx * FLIGHT.maxBank;
-    if (sx === 0) p.roll = approachAngle(p.roll, 0, FLIGHT.autoLevelRate * turnF * dt);
-    else p.roll = approachAngle(p.roll, bankTarget, FLIGHT.maxRollRate * turnF * dt);
-    p.yaw += (Math.sin(p.roll) * FLIGHT.liftTurnRate + rudder * FLIGHT.maxRudderRate) * turnF * dt;
+    const rollTarget = rollInput * FLIGHT.maxBank;
+    if (rollInput === 0) p.roll = approachAngle(p.roll, 0, FLIGHT.autoLevelRate * turnF * dt);
+    else p.roll = approachAngle(p.roll, rollTarget, FLIGHT.maxRollRate * turnF * dt);
+    p.yaw -= sx * FLIGHT.maxYawRate * turnF * dt;
     p.pitch += -sy * FLIGHT.maxPitchRate * turnF * dt;
     p.pitch = clamp(p.pitch, -FLIGHT.maxPitch, FLIGHT.maxPitch);
 

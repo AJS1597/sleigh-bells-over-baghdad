@@ -24,9 +24,9 @@ Desktop browsers with a mouse and keyboard are the primary target. Touch control
 
 | Input | Action |
 | --- | --- |
-| Mouse | Bank and pitch |
+| Mouse | Yaw and pitch |
 | W / S | Throttle up / down |
-| A / D | Rudder |
+| A / D | Roll |
 | Left click | Blaster |
 | Space | Present rocket (when locked) |
 | Ctrl | Flare dust |
