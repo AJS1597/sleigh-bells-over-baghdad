@@ -312,6 +312,18 @@ export class Game {
     this.saveGame();
   }
 
+  clearSaveData() {
+    try {
+      window.localStorage.removeItem(SAVE_KEY);
+    } catch { /* storage can be unavailable; the game still runs */ }
+    this.save = defaultSave();
+    this.settings = { ...SETTINGS_DEFAULTS };
+    this.session.baghdadStarted = false;
+    this.applySettings();
+    this.state = 'title';
+    this.showTitleMenu();
+  }
+
   // -------------------------------------------------------------------------
   // Input
   // -------------------------------------------------------------------------
@@ -577,6 +589,9 @@ export class Game {
       case 'open-settings':
         this.state = 'title';
         this.ui.showSettings({ settings: this.settings });
+        break;
+      case 'clear-data':
+        this.clearSaveData();
         break;
       case 'close-settings':
         this.saveGame();

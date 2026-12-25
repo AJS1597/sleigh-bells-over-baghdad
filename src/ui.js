@@ -91,6 +91,7 @@ export class UI {
             <button type="button" class="btn-primary" data-primary data-action="${esc(primary.action)}" ${primary.city ? `data-city="${esc(primary.city)}"` : ''}>${esc(primary.label)}</button>
             ${citiesRow}
             ${rowHtml('open-settings', 'Settings', '›')}
+            ${rowHtml('clear-data', 'Clear data', '›')}
           </div>
         </div>
       </section>`);
