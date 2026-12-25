@@ -8,6 +8,7 @@ import { AudioEngine } from './audio.js';
 import {
   buildNorthPole, buildBifrost, buildCity, disposeScene, CITY_LAYOUTS,
 } from './world.js';
+import { RenderPipeline } from './render.js';
 import * as Models from './models.js';
 
 const FIXED = 1 / 60;
@@ -96,16 +97,18 @@ function sanitizeSave(raw) {
 export class Game {
   constructor({ canvas, uiRoot, hud, fade, tooltip }) {
     this.canvas = canvas;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0b1230);
-    this.camera = new THREE.PerspectiveCamera(FLIGHT.fovReins, window.innerWidth / window.innerHeight, 0.15, 4200);
+    this.camera = new THREE.PerspectiveCamera(FLIGHT.fovReins, window.innerWidth / window.innerHeight, 0.2, 4200);
     this.scene.add(this.camera);
+    this.pipeline = new RenderPipeline(this.renderer);
+    this.sceneDirty = true;
 
     this.audio = new AudioEngine();
     this.save = this.loadSave();
@@ -265,10 +268,9 @@ export class Game {
   resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.setSize(w, h, false);
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
+    this.pipeline.resize(w, h, window.devicePixelRatio || 1);
   }
 
   ensureAudio() {
@@ -491,7 +493,7 @@ export class Game {
   buildTitleScene() {
     this.clearGameplay();
     this.clearScene();
-    this.northPole = buildNorthPole(this.scene);
+    this.northPole = buildNorthPole(this.scene, this.renderer);
     this.cityWorld = null;
     this.root = this.northPole.root;
     this.menuAngle = 0.35;
@@ -532,7 +534,7 @@ export class Game {
     this.briefCityId = cityId;
     this.clearGameplay();
     this.clearScene();
-    this.cityWorld = buildCity(this.scene, cityId);
+    this.cityWorld = buildCity(this.scene, this.renderer, cityId);
     this.root = this.cityWorld.root;
     this.briefAngle = 0.45;
     this.setCameraFov(54);
@@ -550,7 +552,7 @@ export class Game {
       this.ui.hideMenus();
       this.clearGameplay();
       this.clearScene();
-      this.northPole = buildNorthPole(this.scene);
+      this.northPole = buildNorthPole(this.scene, this.renderer);
       this.root = this.northPole.root;
       this.cityWorld = null;
       this.state = 'title';
@@ -705,7 +707,7 @@ export class Game {
   }
 
   setupLaunch() {
-    this.northPole = buildNorthPole(this.scene);
+    this.northPole = buildNorthPole(this.scene, this.renderer);
     this.root = this.northPole.root;
     this.cityWorld = null;
     this.rig = this.northPole.rig;
@@ -765,7 +767,7 @@ export class Game {
     this.northPole = null;
     this.rig = null;
     this.cityWorld = null;
-    this.bifrost = buildBifrost(this.scene);
+    this.bifrost = buildBifrost(this.scene, this.renderer);
     this.root = this.bifrost.root;
     this.bifrostTime = 0;
     this.setCameraFov(80);
@@ -910,6 +912,8 @@ export class Game {
     this.northPole = null;
     this.bifrost = null;
     this.root = null;
+    this.sceneDirty = true;
+    this.pipeline.resetHistory();
   }
 
   clearGameplay() {
@@ -1027,10 +1031,11 @@ export class Game {
     this.cityId = cityId;
     this.city = CITIES[cityId];
     const layout = CITY_LAYOUTS[cityId] || CITY_LAYOUTS.baghdad;
-    this.cityWorld = buildCity(this.scene, cityId);
+    this.cityWorld = buildCity(this.scene, this.renderer, cityId);
     this.root = this.cityWorld.root;
-    if (this.scene.fog) {
-      this.baseFog = { near: this.scene.fog.near, far: this.scene.fog.far };
+    const atmo = this.scene.userData.atmosphere;
+    if (atmo) {
+      this.baseFog = { near: atmo.near, far: atmo.far };
     } else {
       this.baseFog = { near: 180, far: 1500 };
     }
@@ -1203,13 +1208,16 @@ export class Game {
   setTunnelMood(on) {
     if (on === this.tunnelMood) return;
     this.tunnelMood = on;
-    if (!this.scene.fog) return;
+    const atmo = this.scene.userData.atmosphere;
+    if (!atmo) return;
     if (on) {
-      this.scene.fog.near = 12;
-      this.scene.fog.far = 980;
+      atmo.near = 12;
+      atmo.far = 980;
+      atmo.strength = 0.32;
     } else {
-      this.scene.fog.near = this.baseFog.near;
-      this.scene.fog.far = this.baseFog.far;
+      atmo.near = this.baseFog.near;
+      atmo.far = this.baseFog.far;
+      atmo.strength = 0.5;
     }
   }
 
@@ -3303,7 +3311,15 @@ export class Game {
     } else if (this.state === 'launch') flight01 = 0.7;
     else if (this.state === 'bifrost') flight01 = 0.5;
     this.audio.update(dt, { active, flight01 });
-    this.renderer.render(this.scene, this.camera);
+    const st2 = this.state;
+    const sceneExtent = this.scene.userData.shadowExtent || 115;
+    const extent = st2 === 'brief' ? 230 : st2 === 'result' ? 150 : st2 === 'playing' || st2 === 'paused' ? 115 : st2 === 'launch' ? 120 : 100;
+    this.pipeline.render(this.scene, this.camera, {
+      dt,
+      shadowExtent: st2 === 'brief' ? 230 : Math.min(sceneExtent, extent),
+      prepare: this.sceneDirty,
+    });
+    this.sceneDirty = false;
   }
 
   // -------------------------------------------------------------------------
@@ -3407,6 +3423,7 @@ export class Game {
     this.player.pitch = clamp(pitch, -FLIGHT.maxPitch, FLIGHT.maxPitch);
     this.player.roll = 0;
     this.player.speed = 0;
+    this.pipeline.resetHistory();
     this.shake = 0;
     this.outOfBounds = false;
     this.updateCameraRig(0);

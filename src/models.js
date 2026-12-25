@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { REINDEER, drawFlagCanvas } from './config.js';
+import { PBR_PROFILES, getPbrMaps, waterMaps } from './render.js';
 
 // ---------------------------------------------------------------------------
 // Shared helpers and materials
@@ -12,12 +13,28 @@ const glowTexCache = new Map();
 const glowMatCache = new Map();
 let markerTex = null;
 
+/**
+ * Physically based surface material. The name is kept for call-site
+ * compatibility; every surface gets normal and roughness maps from its
+ * material family (opts.kind).
+ */
 export function lambert(color, opts = {}) {
-  const key = `${color}|${opts.emissive ?? 0}|${opts.emissiveIntensity ?? 1}|${opts.opacity ?? 1}|${opts.transparent ? 1 : 0}|${opts.side ?? 0}`;
+  const kind = opts.kind || 'paint';
+  const repeat = opts.repeat ?? '';
+  const key = `${color}|${kind}|${repeat}|${opts.emissive ?? 0}|${opts.emissiveIntensity ?? 1}|${opts.opacity ?? 1}|${opts.transparent ? 1 : 0}|${opts.side ?? 0}|${opts.roughness ?? ''}|${opts.metalness ?? ''}|${opts.normalScale ?? ''}|${opts.envMapIntensity ?? ''}|${opts.flatShading === false ? 0 : 1}|${opts.depthWrite === false ? 0 : 1}`;
   if (!lambertCache.has(key)) {
-    const m = new THREE.MeshLambertMaterial({
+    const p = PBR_PROFILES[kind] || PBR_PROFILES.paint;
+    const maps = getPbrMaps(kind, opts.repeat ?? p.repeat ?? 2);
+    const m = new THREE.MeshStandardMaterial({
       color,
-      flatShading: true,
+      flatShading: opts.flatShading !== false,
+      roughness: opts.roughness ?? p.roughness,
+      metalness: opts.metalness ?? p.metalness,
+      normalMap: maps.normalMap,
+      normalScale: new THREE.Vector2().setScalar(opts.normalScale ?? p.normalScale),
+      roughnessMap: maps.roughnessMap,
+      map: maps.map,
+      envMapIntensity: opts.envMapIntensity ?? p.envMapIntensity,
       emissive: opts.emissive ?? 0x000000,
       emissiveIntensity: opts.emissiveIntensity ?? 1,
       transparent: !!opts.transparent,
@@ -32,7 +49,8 @@ export function lambert(color, opts = {}) {
 }
 
 export function basic(color, opts = {}) {
-  const key = `${color}|${opts.opacity ?? 1}|${opts.transparent ? 1 : 0}|${opts.side ?? 0}|${opts.blending ?? 1}|${opts.depthWrite === false ? 0 : 1}|${opts.toneMapped === false ? 0 : 1}`;
+  const hdr = opts.toneMapped === false ? (opts.hdr ?? 1.7) : 1;
+  const key = `${color}|${opts.opacity ?? 1}|${opts.transparent ? 1 : 0}|${opts.side ?? 0}|${opts.blending ?? 1}|${opts.depthWrite === false ? 0 : 1}|${opts.toneMapped === false ? 0 : 1}|${hdr}`;
   if (!basicCache.has(key)) {
     const m = new THREE.MeshBasicMaterial({
       color,
@@ -43,10 +61,34 @@ export function basic(color, opts = {}) {
       depthWrite: opts.depthWrite ?? true,
       toneMapped: opts.toneMapped ?? true,
     });
+    // Emissive/unlit pieces push into HDR so bloom and tone mapping pick them up.
+    if (hdr !== 1) m.color.multiplyScalar(hdr);
     m.userData.shared = true;
     basicCache.set(key, m);
   }
   return basicCache.get(key);
+}
+
+/** Physically based water with HDRI reflections and animated ripple normals. */
+export function waterMaterial({ color = 0x1d5c72, repeatX = 1, repeatY = 1, roughness = 0.07, opacity = 1 } = {}) {
+  const maps = waterMaps(repeatX, repeatY);
+  const m = new THREE.MeshPhysicalMaterial({
+    color,
+    roughness,
+    metalness: 0.0,
+    normalMap: maps.normalMap,
+    normalScale: new THREE.Vector2(0.6, 0.6),
+    roughnessMap: maps.roughnessMap,
+    envMapIntensity: 1.65,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+    ior: 1.333,
+    transparent: opacity < 1,
+    opacity,
+    side: THREE.DoubleSide,
+  });
+  m.userData.shared = true;
+  return { material: m, maps };
 }
 
 export const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -124,10 +166,16 @@ export function flagTexture(kind) {
 export function flagMaterial(kind) {
   const key = `flagmat:${kind}`;
   if (!flagCache.has(key)) {
-    const m = new THREE.MeshBasicMaterial({
+    const maps = getPbrMaps('fabric', 2);
+    const m = new THREE.MeshStandardMaterial({
       map: flagTexture(kind),
+      normalMap: maps.normalMap,
+      roughnessMap: maps.roughnessMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.9,
+      metalness: 0.0,
+      envMapIntensity: 0.55,
       side: THREE.DoubleSide,
-      toneMapped: false,
     });
     m.userData.shared = true;
     flagCache.set(key, m);
@@ -181,6 +229,7 @@ export function glowSprite(color = '#ff4a3a', size = 2, keySuffix = '') {
       blending: THREE.AdditiveBlending,
       toneMapped: false,
     });
+    m.color.setScalar(1.5);
     m.userData.shared = true;
     glowMatCache.set(key, m);
   }
@@ -231,11 +280,11 @@ export function createReindeerModel({ coat = 0x8a5130, harness = 0xd42a2a, isRud
   const root = new THREE.Group();
   g.add(root);
 
-  const coatMat = lambert(coat);
-  const darkMat = lambert(0x4c2d1c);
-  const creamMat = lambert(0xf4e6c8);
-  const hoofMat = lambert(0x2a1d16);
-  const harnessMat = lambert(harness);
+  const coatMat = lambert(coat, { kind: 'fur' });
+  const darkMat = lambert(0x4c2d1c, { kind: 'fur' });
+  const creamMat = lambert(0xf4e6c8, { kind: 'fur' });
+  const hoofMat = lambert(0x2a1d16, { kind: 'rubber' });
+  const harnessMat = lambert(harness, { kind: 'leather' });
   const goldMat = basic(0xf6c84c);
 
   // Body and chest
@@ -262,7 +311,7 @@ export function createReindeerModel({ coat = 0x8a5130, harness = 0xd42a2a, isRud
   }
 
   // Antlers
-  const antlerMat = lambert(0xe8d9b8);
+  const antlerMat = lambert(0xe8d9b8, { kind: 'wood' });
   for (const side of [-1, 1]) {
     const a = new THREE.Group();
     a.position.set(side * 0.2, 1.5, -1.38);
@@ -347,12 +396,12 @@ export function createPlayerRig() {
   const visualRoot = new THREE.Group();
   group.add(visualRoot);
 
-  const red = lambert(0xc1121f);
-  const deepRed = lambert(0x8f0f1b);
-  const gold = lambert(0xf2b632);
-  const dark = lambert(0x2a1c18);
-  const leather = lambert(0x3a2418);
-  const whiteFur = lambert(0xf7f2e8);
+  const red = lambert(0xc1121f, { roughness: 0.38, envMapIntensity: 1.05 });
+  const deepRed = lambert(0x8f0f1b, { roughness: 0.42 });
+  const gold = lambert(0xf2b632, { kind: 'gold' });
+  const dark = lambert(0x2a1c18, { kind: 'leather' });
+  const leather = lambert(0x3a2418, { kind: 'leather' });
+  const whiteFur = lambert(0xf7f2e8, { kind: 'fur' });
   const green = lambert(0x1f8a4c);
 
   // --- Sleigh shell -------------------------------------------------------
@@ -407,8 +456,8 @@ export function createPlayerRig() {
   // Candy-striped blaster at lower right
   const blaster = new THREE.Group();
   blaster.position.set(0.86, -1.32, -3.1);
-  const stripeRed = lambert(0xd62828);
-  const stripeWhite = lambert(0xf7f3ea);
+  const stripeRed = lambert(0xd62828, { roughness: 0.4 });
+  const stripeWhite = lambert(0xf7f3ea, { roughness: 0.4 });
   for (let i = 0; i < 6; i++) {
     addCylinder(blaster, 0.1, 0.1, 0.24, 8, i % 2 ? stripeWhite : stripeRed, 0, 0, -0.6 - i * 0.24, Math.PI / 2, 0, 0);
   }
@@ -533,10 +582,10 @@ export function createHouseModel({ palette = [0xf2e6d0, 0xe8d3ad, 0xf7f2ea], fla
   const h = 7.2 + ((variant * 37) % 5) * 0.55;
   const d = 9.6 + ((variant * 13) % 3) * 1.0;
   const bodyColor = palette[variant % palette.length];
-  const bodyMat = lambert(bodyColor);
-  const trimMat = lambert(variant % 2 ? 0xb88f62 : 0xd9c7ad);
-  const roofMat = lambert(0xa98460);
-  const darkMat = lambert(0x3c2c24);
+  const bodyMat = lambert(bodyColor, { kind: 'plaster' });
+  const trimMat = lambert(variant % 2 ? 0xb88f62 : 0xd9c7ad, { kind: 'plaster' });
+  const roofMat = lambert(0xa98460, { kind: 'concrete' });
+  const darkMat = lambert(0x3c2c24, { kind: 'wood' });
   const windowMat = basic(0xffd58a);
   const coolWindowMat = basic(0xffe8ba);
 
@@ -551,7 +600,7 @@ export function createHouseModel({ palette = [0xf2e6d0, 0xe8d3ad, 0xf7f2ea], fla
 
   // Door and step (front is +Z)
   addBox(g, 1.7, 3.0, 0.22, darkMat, -w * 0.18, 1.5, d / 2 + 0.08);
-  addBox(g, 1.35, 2.75, 0.12, lambert(0x7a4a2c), -w * 0.18, 1.45, d / 2 + 0.19);
+  addBox(g, 1.35, 2.75, 0.12, lambert(0x7a4a2c, { kind: 'wood' }), -w * 0.18, 1.45, d / 2 + 0.19);
   addBox(g, 2.3, 0.26, 1.1, trimMat, -w * 0.18, 0.13, d / 2 + 0.55);
   addSphere(g, 0.1, basic(0xf2c14e), -w * 0.18 + 0.48, 1.48, d / 2 + 0.27, 1, 1, 1, 6);
 
@@ -571,16 +620,16 @@ export function createHouseModel({ palette = [0xf2e6d0, 0xe8d3ad, 0xf7f2ea], fla
   }
 
   // Chimney and roof vent
-  addBox(g, 1.15, 2.1, 1.15, lambert(0x8d6b52), w * 0.27, h + 1.3, -d * 0.18);
+  addBox(g, 1.15, 2.1, 1.15, lambert(0x8d6b52, { kind: 'plaster' }), w * 0.27, h + 1.3, -d * 0.18);
   addBox(g, 1.4, 0.28, 1.4, roofMat, w * 0.27, h + 2.44, -d * 0.18);
-  addBox(g, 1.4, 0.7, 1.4, lambert(0xb7a58d), -w * 0.25, h + 0.8, d * 0.15);
+  addBox(g, 1.4, 0.7, 1.4, lambert(0xb7a58d, { kind: 'plaster' }), -w * 0.25, h + 0.8, d * 0.15);
 
   // Host flag on a short pole
-  addCylinder(g, 0.06, 0.08, 3.6, 5, lambert(0xd6d9dd), -w / 2 + 0.3, h + 2.1, d / 2 - 0.4);
+  addCylinder(g, 0.06, 0.08, 3.6, 5, lambert(0xd6d9dd, { kind: 'metal' }), -w / 2 + 0.3, h + 2.1, d / 2 - 0.4);
   addFlagPlane(g, flag, 2.4, 1.6, -w / 2 + 1.5, h + 3.25, d / 2 - 0.4, 0);
 
   // Snow cap, shown after delivery
-  const snowMat = lambert(0xfbfdff);
+  const snowMat = lambert(0xfbfdff, { kind: 'snow' });
   const snowCap = new THREE.Group();
   addBox(snowCap, w + 1.0, 0.34, d + 1.0, snowMat, 0, h + 0.58, 0);
   addBox(snowCap, w * 0.7, 0.25, d * 0.55, snowMat, -w * 0.1, h + 0.86, d * 0.12);
@@ -621,7 +670,7 @@ export function createHouseModel({ palette = [0xf2e6d0, 0xe8d3ad, 0xf7f2ea], fla
   g.add(lights);
 
   // Wreath on door
-  const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.15, 5, 10), lambert(0x1f8a4c));
+  const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.15, 5, 10), lambert(0x1f8a4c, { kind: 'foliage' }));
   wreath.position.set(-w * 0.18, 2.15, d / 2 + 0.32);
   g.add(wreath);
   addSphere(g, 0.13, basic(0xd62828), -w * 0.18, 2.15, d / 2 + 0.47, 1, 1, 1, 6);
@@ -696,13 +745,13 @@ export function createCheerPickupModel() {
 
 export function createFighterModel(flag = 'iraq') {
   const group = new THREE.Group();
-  const hullMat = lambert(0x565b55);
-  const darkMat = lambert(0x2f3433);
-  const metalMat = lambert(0x7d837c);
-  const coalMat = lambert(0x222425);
-  const redMat = lambert(0xd62828);
-  const glassMat = lambert(0x1d5c66, { emissive: 0x0e3238, emissiveIntensity: 0.7 });
-  const gold = lambert(0xe0a93a);
+  const hullMat = lambert(0x565b55, { roughness: 0.5 });
+  const darkMat = lambert(0x2f3433, { roughness: 0.55 });
+  const metalMat = lambert(0x7d837c, { kind: 'metal' });
+  const coalMat = lambert(0x222425, { kind: 'rubber' });
+  const redMat = lambert(0xd62828, { roughness: 0.45 });
+  const glassMat = lambert(0x1d5c66, { kind: 'glass', emissive: 0x0e3238, emissiveIntensity: 0.7 });
+  const gold = lambert(0xe0a93a, { kind: 'gold' });
 
   const parts = { hull: [], wingL: [], wingR: [], engine: [], tail: [] };
   const hb = [];
@@ -788,10 +837,10 @@ function addCrewFigure(parent, x, z, ry, { kneeling = false, carrier = false, la
   const fig = new THREE.Group();
   fig.position.set(x, 0, z);
   fig.rotation.y = ry;
-  const coat = lambert(0x37414a);
-  const pants = lambert(0x252d35);
+  const coat = lambert(0x37414a, { kind: 'fabric' });
+  const pants = lambert(0x252d35, { kind: 'fabric' });
   const skin = lambert(0xc99672);
-  const cap = lambert(0x1d242b);
+  const cap = lambert(0x1d242b, { kind: 'fabric' });
   const red = lambert(0xd62828);
   const s = kneeling ? 0.72 : 1.0;
   // legs
@@ -832,7 +881,7 @@ function addCrewFigure(parent, x, z, ry, { kneeling = false, carrier = false, la
 }
 
 function addSandbagRing(parent, radius = 3.3, count = 14, y = 0.45) {
-  const bagMat = lambert(0xb9a07a);
+  const bagMat = lambert(0xb9a07a, { kind: 'fabric' });
   const geo = new THREE.SphereGeometry(0.7, 6, 4);
   for (let i = 0; i < count; i++) {
     const a = (i / count) * Math.PI * 2;
@@ -852,14 +901,14 @@ function addSandbagRing(parent, radius = 3.3, count = 14, y = 0.45) {
 }
 
 function addBasePoleFlag(parent, flag, x = -3.6, z = 2.8, height = 6, w = 3.2) {
-  addCylinder(parent, 0.06, 0.08, height, 5, lambert(0xb9bec5), x, height / 2, z);
+  addCylinder(parent, 0.06, 0.08, height, 5, lambert(0xb9bec5, { kind: 'metal' }), x, height / 2, z);
   addFlagPlane(parent, flag, w, w * 0.66, x + w / 2 + 0.05, height - w * 0.34, z, 0);
 }
 
 export function createRpgTeamModel(flag = 'iraq') {
   const group = new THREE.Group();
   const hb = [];
-  const launcherMat = lambert(0x4c523e);
+  const launcherMat = lambert(0x4c523e, { kind: 'metal', roughness: 0.55 });
   addSandbagRing(group, 3.2, 14, 0.45);
   addCrewFigure(group, -0.4, 0.2, -0.2, { carrier: true, launcherMat });
   addCrewFigure(group, -1.7, 1.3, 0.6, { kneeling: true });
@@ -880,8 +929,8 @@ export function createRpgTeamModel(flag = 'iraq') {
 export function createMortarCrewModel(flag = 'iraq') {
   const group = new THREE.Group();
   const hb = [];
-  const metal = lambert(0x4c523e);
-  const dark = lambert(0x24282b);
+  const metal = lambert(0x4c523e, { kind: 'metal', roughness: 0.55 });
+  const dark = lambert(0x24282b, { kind: 'metal' });
   addSandbagRing(group, 3.3, 16, 0.45);
   addCrewFigure(group, -1.7, 0.8, 0.7, { kneeling: true });
   addCrewFigure(group, 1.5, 1.0, -0.6, {});
@@ -908,8 +957,8 @@ export function createMortarCrewModel(flag = 'iraq') {
 export function createDroneModel(flag = 'iraq') {
   const group = new THREE.Group();
   const hb = [];
-  const bodyMat = lambert(0x3a3f45);
-  const dark = lambert(0x1d2024);
+  const bodyMat = lambert(0x3a3f45, { roughness: 0.5 });
+  const dark = lambert(0x1d2024, { kind: 'metal' });
   const red = lambert(0xd62828);
   addSphere(group, 0.85, bodyMat, 0, 0, 0, 1.2, 0.72, 1.35, 8);
   addBox(group, 1.9, 0.28, 0.9, red, 0, 0.1, 0.35);
@@ -934,11 +983,11 @@ export function createDroneModel(flag = 'iraq') {
 }
 
 function addTruckBase(group, { bodyColor = 0x5c634d, flag = 'iraq', bedLength = 5.0 } = {}) {
-  const bodyMat = lambert(bodyColor);
-  const dark = lambert(0x23272b);
-  const glass = lambert(0x1d414a, { emissive: 0x0c262c, emissiveIntensity: 0.6 });
-  const red = lambert(0xd62828);
-  const wheelMat = lambert(0x17191c);
+  const bodyMat = lambert(bodyColor, { roughness: 0.48 });
+  const dark = lambert(0x23272b, { kind: 'metal' });
+  const glass = lambert(0x1d414a, { kind: 'glass', emissive: 0x0c262c, emissiveIntensity: 0.6 });
+  const red = lambert(0xd62828, { roughness: 0.45 });
+  const wheelMat = lambert(0x17191c, { kind: 'rubber' });
   const wheels = [];
   // chassis and cab (front is -Z)
   addBox(group, 3.0, 0.55, 8.8, dark, 0, 1.05, 0);
@@ -961,7 +1010,7 @@ function addTruckBase(group, { bodyColor = 0x5c634d, flag = 'iraq', bedLength = 
   for (const z of [-3.1, 1.2, 2.9]) {
     for (const side of [-1, 1]) {
       const w = addCylinder(group, 0.68, 0.68, 0.55, 10, wheelMat, side * 1.62, 0.68, z, 0, 0, Math.PI / 2);
-      addCylinder(group, 0.28, 0.28, 0.58, 6, lambert(0x9a9fa6), side * 1.64, 0.68, z, 0, 0, Math.PI / 2);
+      addCylinder(group, 0.28, 0.28, 0.58, 6, lambert(0x9a9fa6, { kind: 'metal' }), side * 1.64, 0.68, z, 0, 0, Math.PI / 2);
       wheels.push(w);
     }
   }
@@ -1138,7 +1187,7 @@ export function createCandyCaneArch() {
   addCandyCane(group, -2.7, 0, 7.2, -0.34, 0);
   addCandyCane(group, 2.7, 0, 7.2, 0.34, 0);
   // Snow mound
-  addSphere(group, 1.0, lambert(0xfbfdff), 0, 0.25, 0, 5.6, 0.45, 2.8, 8);
+  addSphere(group, 1.0, lambert(0xfbfdff, { kind: 'snow' }), 0, 0.25, 0, 5.6, 0.45, 2.8, 8);
   // Presents
   const giftDefs = [
     [-1.7, 0.55, 1.9, 1.5, 1.1, 1.3, 0x2f9e5b],
@@ -1167,7 +1216,7 @@ export function createSnowMachine() {
   const group = new THREE.Group();
   const red = lambert(0xd62828);
   const green = lambert(0x1f8a4c);
-  const gold = lambert(0xf2b632);
+  const gold = lambert(0xf2b632, { kind: 'gold' });
   const white = lambert(0xf7f3ea);
   const dark = lambert(0x262b2f);
   // Wheeled cart
@@ -1203,7 +1252,7 @@ export function createSnowMachine() {
     addSphere(group, 0.2, basic(c === 0xffd166 ? 0x58d68d : 0xffd166, { toneMapped: false }), 1.64, 2.45, -1.2 + i * 0.7, 1, 1, 1, 6);
   }
   // Snow pile
-  addSphere(group, 0.9, lambert(0xfbfdff), 1.4, 0.3, -2.2, 1.5, 0.5, 1.2, 8);
+  addSphere(group, 0.9, lambert(0xfbfdff, { kind: 'snow' }), 1.4, 0.3, -2.2, 1.5, 0.5, 1.2, 8);
   return { group, emitPoint: new THREE.Vector3(0, 6.2, -4.4) };
 }
 
@@ -1211,7 +1260,7 @@ export function createNutcracker() {
   const group = new THREE.Group();
   const blue = lambert(0x1f4e9c);
   const red = lambert(0xd62828);
-  const gold = lambert(0xf2b632);
+  const gold = lambert(0xf2b632, { kind: 'gold' });
   const white = lambert(0xf7f3ea);
   const black = lambert(0x1c1c22);
   const skin = lambert(0xf0c9a0);
@@ -1267,7 +1316,7 @@ export function createNutcracker() {
 export function createToyCannon() {
   const group = new THREE.Group();
   const red = lambert(0xd62828);
-  const yellow = lambert(0xf2c14e);
+  const yellow = lambert(0xf2c14e, { kind: 'gold' });
   const blue = lambert(0x2f6fd0);
   const white = lambert(0xf7f3ea);
   const green = lambert(0x2f9e5b);
@@ -1312,7 +1361,7 @@ export function createSpinningTop() {
   const group = new THREE.Group();
   const red = lambert(0xd62828);
   const green = lambert(0x1f8a4c);
-  const gold = lambert(0xf2b632);
+  const gold = lambert(0xf2b632, { kind: 'gold' });
   const white = lambert(0xf7f3ea);
   // Top hangs tip-down with its disc up
   const tip = new THREE.Mesh(new THREE.ConeGeometry(2.4, 3.2, 12), green);
@@ -1336,10 +1385,10 @@ export function createSpinningTop() {
 
 export function createSnowGlobe() {
   const group = new THREE.Group();
-  const gold = lambert(0xf2b632);
-  const red = lambert(0xc1121f);
-  const green = lambert(0x1f8a4c);
-  const white = lambert(0xfbfdff);
+  const gold = lambert(0xf2b632, { kind: 'gold' });
+  const red = lambert(0xc1121f, { roughness: 0.4 });
+  const green = lambert(0x1f8a4c, { kind: 'foliage' });
+  const white = lambert(0xfbfdff, { kind: 'snow' });
   const centerY = 8.6;
   const radius = 7.4;
   // Base
@@ -1349,8 +1398,9 @@ export function createSnowGlobe() {
   // Snow drift inside the base
   addCylinder(group, 5.2, 5.2, 0.5, 24, white, 0, 2.85, 0);
   // Glass dome
-  const glassMat = new THREE.MeshPhongMaterial({
-    color: 0xbfe9ff, transparent: true, opacity: 0.22, shininess: 120, specular: 0xffffff,
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xbfe9ff, transparent: true, opacity: 0.24, roughness: 0.04, metalness: 0.0,
+    ior: 1.5, clearcoat: 1.0, clearcoatRoughness: 0.03, envMapIntensity: 2.0,
     depthWrite: false, side: THREE.DoubleSide,
   });
   const glass = new THREE.Mesh(new THREE.SphereGeometry(radius, 24, 16), glassMat);
@@ -1412,7 +1462,7 @@ export function createPresentRocketMesh() {
   const g = new THREE.Group();
   const red = lambert(0xd62828);
   const green = lambert(0x1f8a4c);
-  const gold = lambert(0xf2c14e);
+  const gold = lambert(0xf2c14e, { kind: 'gold' });
   addCylinder(g, 0.32, 0.42, 1.5, 8, green, 0, 0, 0, Math.PI / 2, 0, 0);
   addCylinder(g, 0.36, 0.36, 0.34, 8, gold, 0, 0, 0.2, Math.PI / 2, 0, 0);
   const nose = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.95, 8), red);
@@ -1433,9 +1483,9 @@ export function createPresentRocketMesh() {
 export function createHomingMissileMesh(kind = 'missile') {
   const g = new THREE.Group();
   const isInterceptor = kind === 'interceptor';
-  const bodyMat = lambert(isInterceptor ? 0xe8edf2 : 0x4f574c);
-  const dark = lambert(isInterceptor ? 0x2a5b9e : 0x1f2326);
-  const noseMat = lambert(isInterceptor ? 0x2f6fd0 : 0xd62828);
+  const bodyMat = lambert(isInterceptor ? 0xe8edf2 : 0x4f574c, { kind: 'metal' });
+  const dark = lambert(isInterceptor ? 0x2a5b9e : 0x1f2326, { kind: 'paint', roughness: 0.45 });
+  const noseMat = lambert(isInterceptor ? 0x2f6fd0 : 0xd62828, { roughness: 0.4 });
   addCylinder(g, 0.3, 0.3, 2.8, 7, bodyMat, 0, 0, 0, Math.PI / 2, 0, 0);
   addCylinder(g, 0.31, 0.31, 0.5, 7, noseMat, 0, 0, 0.5, Math.PI / 2, 0, 0);
   const nose = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.0, 7), noseMat);
@@ -1454,7 +1504,7 @@ export function createHomingMissileMesh(kind = 'missile') {
 
 export function createMortarShellMesh() {
   const g = new THREE.Group();
-  addSphere(g, 0.55, lambert(0x2a2d30), 0, 0, 0, 1, 1.5, 1, 7);
+  addSphere(g, 0.55, lambert(0x2a2d30, { kind: 'metal' }), 0, 0, 0, 1, 1.5, 1, 7);
   addSphere(g, 0.26, basic(0xff8a3c, { toneMapped: false }), 0, 0.55, 0, 1, 1, 1, 6);
   return g;
 }

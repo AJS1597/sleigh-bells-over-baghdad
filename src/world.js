@@ -3,8 +3,9 @@ import { REINDEER } from './config.js';
 import {
   lambert, basic, addBox, addSphere, addCylinder, cylinderBetween, createPlayerRig,
   addFlagPole, glowSprite, createSnowGlobe, flagMaterial, flagTexture, createHouseModel,
-  createDeliveryRing, UNIT_BOX,
+  createDeliveryRing, UNIT_BOX, waterMaterial,
 } from './models.js';
+import { applySceneEnvironment, configureSunShadow } from './render.js';
 
 // ---------------------------------------------------------------------------
 // Small utilities
@@ -57,6 +58,12 @@ export function disposeScene(scene) {
   }
   scene.clear();
   scene.fog = null;
+  scene.environment = null;
+  scene.userData.atmosphere = null;
+  scene.userData.sunLight = null;
+  scene.userData.sunDir = null;
+  scene.userData.lightDir = null;
+  scene.userData.envTarget = null;
 }
 
 // ---------------------------------------------------------------------------
@@ -97,13 +104,14 @@ export function createSky({ top = 0x1b2c63, horizon = 0xf3a35b, sun = 0xffd9a0, 
         float h = d.y;
         vec3 col = mix(uHorizon, uTop, smoothstep(-0.02, 0.62, h));
         col = mix(col, uHorizon * 1.06, exp(-abs(h) * 12.0) * 0.35);
+        col *= 1.3;
         float sd = max(dot(d, uSunDir), 0.0);
-        col += uSun * (pow(sd, 520.0) * 1.6 + pow(sd, 26.0) * 0.3 + pow(sd, 5.0) * 0.08);
+        col += uSun * (pow(sd, 520.0) * 5.0 + pow(sd, 26.0) * 0.7 + pow(sd, 5.0) * 0.18);
         // sparse stars high above the horizon
         vec3 cell = floor(d * 170.0);
         float n = hash(cell);
         float star = smoothstep(0.9965, 1.0, n) * smoothstep(0.12, 0.5, h) * uStars;
-        col += vec3(star) * (0.75 + 0.25 * sin(n * 90.0));
+        col += vec3(star) * (1.2 + 0.4 * sin(n * 90.0));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -117,7 +125,10 @@ export function createSky({ top = 0x1b2c63, horizon = 0xf3a35b, sun = 0xffd9a0, 
   mesh.frustumCulled = false;
   mesh.userData.ownGeometry = true;
   mesh.userData.ownMaterial = true;
+  mesh.userData.noCastShadow = true;
   const sunSprite = glowSprite(`#${new THREE.Color(sun).getHexString()}`, 360, 'sky-sun');
+  sunSprite.material = sunSprite.material.clone();
+  sunSprite.material.color.setScalar(1.0);
   sunSprite.position.copy(sunVec).multiplyScalar(1900);
   return { mesh, sunSprite, material };
 }
@@ -166,7 +177,9 @@ export function createSnowfall({ count = 700, radius = 520, height = 110, size =
 function flatRibbon(curve, width, y, material, segments = 50) {
   const pts = curve.getSpacedPoints(segments);
   const pos = [];
+  const uvs = [];
   const idx = [];
+  let length = 0;
   for (let i = 0; i <= segments; i++) {
     const p = pts[i];
     const prev = pts[Math.max(0, i - 1)];
@@ -176,7 +189,10 @@ function flatRibbon(curve, width, y, material, segments = 50) {
     const l = Math.hypot(tx, tz) || 1;
     const nx = -tz / l;
     const nz = tx / l;
+    if (i > 0) length += p.distanceTo(pts[i - 1]);
     pos.push(p.x + nx * width / 2, y, p.z + nz * width / 2, p.x - nx * width / 2, y, p.z - nz * width / 2);
+    const v = length / 12;
+    uvs.push(0, v, 1, v);
     if (i < segments) {
       const a = i * 2;
       idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
@@ -184,6 +200,7 @@ function flatRibbon(curve, width, y, material, segments = 50) {
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, material);
@@ -238,18 +255,25 @@ function addElf(parent, x, z, ry = 0, color = 0x2f9e5b) {
   return g;
 }
 
-export function buildNorthPole(scene) {
+export function buildNorthPole(scene, renderer) {
   const root = new THREE.Group();
   scene.add(root);
   scene.background = new THREE.Color(0x0b1740);
-  scene.fog = new THREE.Fog(0x1a2c63, 150, 640);
+  const skyCfg = { top: 0x07143c, horizon: 0x35559c, sun: 0xbfe1ff, sunDir: [0.3, 0.25, -0.9], stars: 1.0 };
+  applySceneEnvironment(scene, renderer, skyCfg, { color: 0x1a2c63, near: 150, far: 640, strength: 0.6 }, { ground: 0xd6e4ff, intensity: 0.72 });
 
-  const sky = createSky({ top: 0x07143c, horizon: 0x35559c, sun: 0xbfe1ff, sunDir: [0.3, 0.25, -0.9], stars: 1.0 });
+  const sky = createSky(skyCfg);
   root.add(sky.mesh, sky.sunSprite);
-  root.add(new THREE.HemisphereLight(0x9bb8ff, 0x4a3d63, 2.0));
-  const sun = new THREE.DirectionalLight(0xd7e5ff, 2.5);
+  root.add(new THREE.HemisphereLight(0x9bb8ff, 0x4a3d63, 0.7));
+  const sun = new THREE.DirectionalLight(0xd7e5ff, 2.4);
   sun.position.set(-80, 120, 60);
   root.add(sun);
+  root.add(sun.target);
+  configureSunShadow(sun, { extent: 105 });
+  scene.userData.sunLight = sun;
+  scene.userData.sunDir = sun.position.clone().normalize();
+  scene.userData.lightDir = scene.userData.sunDir.clone();
+  scene.userData.shadowExtent = 105;
   const warm = new THREE.PointLight(0xffb05a, 900, 170, 1.6);
   warm.position.set(-20, 22, -10);
   root.add(warm);
@@ -290,16 +314,17 @@ export function buildNorthPole(scene) {
   }
 
   // Snowy ground
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(330, 40), lambert(0xe8f1ff));
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(330, 40), lambert(0xe8f1ff, { kind: 'snow', repeat: 36 }));
   ground.rotation.x = -Math.PI / 2;
+  ground.userData.noCastShadow = true;
   root.add(ground);
   // Icy runway strip toward the portal
-  addBox(root, 24, 0.22, 280, lambert(0x7fa8da), 0, 0.05, -112);
+  addBox(root, 24, 0.22, 280, lambert(0x7fa8da, { roughness: 0.22, envMapIntensity: 1.3 }), 0, 0.05, -112);
   addBox(root, 2.0, 0.26, 280, basic(0xfff3d0), -11, 0.08, -112);
   addBox(root, 2.0, 0.26, 280, basic(0xfff3d0), 11, 0.08, -112);
 
   // Snow mounds
-  const moundMat = lambert(0xf4f8ff);
+  const moundMat = lambert(0xf4f8ff, { kind: 'snow' });
   for (const [x, z, r] of [[-70, 20, 26], [66, 10, 22], [-46, -80, 20], [78, -70, 24], [-90, -140, 32], [40, 68, 22], [100, 70, 30]]) {
     addSphere(root, r, moundMat, x, 0.5, z, 1.5, 0.35, 1.2, 12);
   }
@@ -308,12 +333,12 @@ export function buildNorthPole(scene) {
   const workshop = new THREE.Group();
   workshop.position.set(-46, 0, -34);
   workshop.rotation.y = 0.2;
-  const red = lambert(0xb01824);
-  const darkRed = lambert(0x7f1019);
-  const cream = lambert(0xf3ead9);
-  const wood = lambert(0x5b3a24);
-  const snowMat = lambert(0xf7fbff);
-  const gold = lambert(0xf2b632);
+  const red = lambert(0xb01824, { roughness: 0.5 });
+  const darkRed = lambert(0x7f1019, { roughness: 0.5 });
+  const cream = lambert(0xf3ead9, { kind: 'plaster' });
+  const wood = lambert(0x5b3a24, { kind: 'wood' });
+  const snowMat = lambert(0xf7fbff, { kind: 'snow' });
+  const gold = lambert(0xf2b632, { kind: 'gold' });
   addBox(workshop, 42, 20, 28, red, 0, 10, 0);
   addBox(workshop, 44, 1.1, 30, wood, 0, 0.55, 0);
   // Stepped snow roof
@@ -342,7 +367,7 @@ export function buildNorthPole(scene) {
   addCylinder(workshop, 2.0, 2.5, 13, 8, darkRed, -15, 30, -5);
   addCylinder(workshop, 2.7, 2.2, 1.2, 8, snowMat, -15, 36.8, -5);
   // Giant wreath over the doors
-  const wreath = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.85, 6, 16), lambert(0x1f8a4c));
+  const wreath = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.85, 6, 16), lambert(0x1f8a4c, { kind: 'foliage' }));
   wreath.position.set(-8, 13.5, 14.6);
   workshop.add(wreath);
   for (let i = 0; i < 8; i++) {
@@ -366,7 +391,7 @@ export function buildNorthPole(scene) {
   const giftSpots = [[-76, 2, 6, 6, 5, 5], [-64, 3, 12, 5, 4, 5], [-20, 2.5, 8, 4.5, 4, 4.5], [-12, 2, 15, 3.5, 3, 3.5], [-88, 2.5, -8, 5.5, 5, 5], [26, 2.2, -8, 4.5, 4, 4.5], [36, 1.8, 2, 3.5, 3.2, 3.5]];
   giftSpots.forEach(([x, y, z, w, h, d], i) => {
     addBox(root, w, h, d, lambert(giftCols[i % giftCols.length]), x, y, z, i * 0.5);
-    const ribbon = basic(0xffd76a, { toneMapped: false });
+    const ribbon = lambert(0xf2b632, { kind: 'gold' });
     addBox(root, w + 0.2, h + 0.2, 0.5, ribbon, x, y, z, i * 0.5);
     addBox(root, 0.5, h + 0.2, d + 0.2, ribbon, x, y, z, i * 0.5);
     addSphere(root, w * 0.22, ribbon, x, y + h / 2 + 0.4, z, 1.4, 0.55, 1.2, 7);
@@ -500,12 +525,14 @@ function helixRibbonGeometry(radius, width, turns, length, color, phase = 0, dir
   return geo;
 }
 
-export function buildBifrost(scene) {
+export function buildBifrost(scene, renderer) {
   const root = new THREE.Group();
   scene.add(root);
   scene.background = new THREE.Color(0x04061a);
-  scene.fog = null;
-  root.add(new THREE.AmbientLight(0xffffff, 1.5));
+  applySceneEnvironment(scene, renderer, { top: 0x04061a, horizon: 0x1c1650, sun: 0x9fdcff, sunDir: [0, 0.35, -1], stars: 0.8 }, null, { ground: 0x0a0a24, intensity: 0.7 });
+  scene.userData.sunLight = null;
+  scene.userData.shadowExtent = 100;
+  root.add(new THREE.AmbientLight(0xffffff, 1.0));
   const point = new THREE.PointLight(0x9fdcff, 350, 260, 1.3);
   point.position.set(0, 12, 10);
   root.add(point);
@@ -797,7 +824,7 @@ function scatterBuildings(opts) {
 }
 
 function createBuildingInstances(root, entries, rng) {
-  const bodyMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+  const bodyMat = lambert(0xffffff, { kind: 'plaster', repeat: 2 });
   const bodies = new THREE.InstancedMesh(UNIT_BOX, bodyMat, entries.length);
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
@@ -866,7 +893,7 @@ function createBuildingInstances(root, entries, rng) {
   bodies.userData.ownMaterial = true;
   root.add(bodies);
 
-  const roofMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+  const roofMat = lambert(0xffffff, { kind: 'concrete', repeat: 2 });
   const roofs = new THREE.InstancedMesh(UNIT_BOX, roofMat, roofEntries.length);
   roofEntries.forEach((r, i) => {
     dummy.position.set(r.x, r.y, r.z);
@@ -882,6 +909,7 @@ function createBuildingInstances(root, entries, rng) {
   root.add(roofs);
 
   const winMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+  winMat.color.setScalar(2.0);
   const wins = new THREE.InstancedMesh(UNIT_BOX, winMat, windows.length);
   windows.forEach((w, i) => {
     dummy.position.set(w.x, w.y, w.z);
@@ -902,10 +930,10 @@ function createPalms(root, palmSpots) {
   const dummy = new THREE.Object3D();
   const q = new THREE.Quaternion();
   const yAxis = new THREE.Vector3(0, 1, 0);
-  const trunkMat = lambert(0x8a5a34);
+  const trunkMat = lambert(0x8a5a34, { kind: 'wood' });
   const trunkGeo = new THREE.CylinderGeometry(0.28, 0.5, 7.2, 5);
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, palmSpots.length);
-  const frondMats = [lambert(0x2f7d4a), lambert(0x3e9a5a)];
+  const frondMats = [lambert(0x2f7d4a, { kind: 'foliage' }), lambert(0x3e9a5a, { kind: 'foliage' })];
   const frondGeo = new THREE.ConeGeometry(2.4, 5.6, 5);
   frondGeo.translate(0, -2.8, 0);
   const frondCount = palmSpots.length * 6;
@@ -975,9 +1003,11 @@ function buildTunnelData(controls) {
 
 function makeStrip(pointsA, pointsB, yA, yB, material) {
   const pos = [];
+  const uv = [];
   const idx = [];
   for (let i = 0; i < pointsA.length; i++) {
     pos.push(pointsA[i].x, yA(i), pointsA[i].z, pointsB[i].x, yB(i), pointsB[i].z);
+    uv.push(0, i * 0.5, 1, i * 0.5);
     if (i < pointsA.length - 1) {
       const k = i * 2;
       idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
@@ -985,6 +1015,7 @@ function makeStrip(pointsA, pointsB, yA, yB, material) {
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, material);
@@ -995,9 +1026,9 @@ function makeStrip(pointsA, pointsB, yA, yB, material) {
 function buildTunnelVisual(root, data) {
   const S = data.samples;
   const n = S.length;
-  const concrete = lambert(0x3d444f, { side: THREE.DoubleSide });
-  const ceilingMat = lambert(0x252b35, { side: THREE.DoubleSide });
-  const floorMat = lambert(0x20252e, { side: THREE.DoubleSide });
+  const concrete = lambert(0x3d444f, { side: THREE.DoubleSide, kind: 'concrete', repeat: [1, 1] });
+  const ceilingMat = lambert(0x252b35, { side: THREE.DoubleSide, kind: 'concrete', repeat: [1, 1] });
+  const floorMat = lambert(0x20252e, { side: THREE.DoubleSide, kind: 'road', repeat: [1, 1] });
 
   const leftPts = S.map((s) => ({ x: s.x + s.leftX * s.hw, z: s.z + s.leftZ * s.hw }));
   const rightPts = S.map((s) => ({ x: s.x - s.leftX * s.hw, z: s.z - s.leftZ * s.hw }));
@@ -1095,29 +1126,38 @@ function buildTunnelVisual(root, data) {
 // City world
 // ---------------------------------------------------------------------------
 
-export function buildCity(scene, cityId) {
+export function buildCity(scene, renderer, cityId) {
   const layout = CITY_LAYOUTS[cityId] || CITY_LAYOUTS.baghdad;
   const rng = mulberry32(layout.seed);
   const root = new THREE.Group();
   scene.add(root);
   scene.background = new THREE.Color(layout.sky.top);
-  scene.fog = new THREE.Fog(layout.fog.color, layout.fog.near, layout.fog.far);
+  applySceneEnvironment(scene, renderer, layout.sky, { ...layout.fog, strength: 0.5 }, { ground: layout.ground, intensity: 0.62 });
 
   // Sky and lights
   const sky = createSky(layout.sky);
   const sunDirVec = new THREE.Vector3(...layout.sky.sunDir).normalize();
   root.add(sky.mesh, sky.sunSprite);
-  root.add(new THREE.HemisphereLight(layout.hemi[0], layout.hemi[1], layout.hemi[2]));
+  root.add(new THREE.HemisphereLight(layout.hemi[0], layout.hemi[1], layout.hemi[2] * 0.3));
   const sunLight = new THREE.DirectionalLight(layout.sunLight[0], layout.sunLight[1]);
   sunLight.position.set(...layout.sunPos);
   root.add(sunLight);
+  root.add(sunLight.target);
+  configureSunShadow(sunLight, { extent: 115 });
+  const lightDirVec = new THREE.Vector3(...layout.sunPos).normalize();
+  scene.userData.sunLight = sunLight;
+  scene.userData.sunDir = lightDirVec;
+  scene.userData.lightDir = lightDirVec.clone();
+  scene.userData.shadowExtent = 115;
 
   // Ground plane
-  const groundMat = lambert(layout.ground, { side: THREE.DoubleSide });
+  const groundMat = lambert(layout.ground, { side: THREE.DoubleSide, kind: 'sand', repeat: 85 });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(4600, 4600), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(layout.final ? 900 : 0, 0, 0);
+  ground.userData.noCastShadow = true;
   root.add(ground);
+  const waterAnims = [];
 
   const colliders = [];
   const reserves = [];
@@ -1128,8 +1168,12 @@ export function buildCity(scene, cityId) {
   let riverSamples = [];
   if (layout.river) {
     const curve = new THREE.CatmullRomCurve3(layout.river.points.map(([x, z]) => new THREE.Vector3(x, 0, z)));
-    root.add(flatRibbon(curve, layout.river.width + 16, 0.055, lambert(0xb99a70, { side: THREE.DoubleSide }), 72));
-    root.add(flatRibbon(curve, layout.river.width, 0.085, lambert(0x277f96, { side: THREE.DoubleSide }), 72));
+    root.add(flatRibbon(curve, layout.river.width + 16, 0.055, lambert(0xb99a70, { side: THREE.DoubleSide, kind: 'sand', repeat: 4 }), 72));
+    const riverWater = waterMaterial({ color: 0x1d6a84, repeatX: 4, repeatY: 1 });
+    const riverMesh = flatRibbon(curve, layout.river.width, 0.085, riverWater.material, 72);
+    riverMesh.userData.noCastShadow = true;
+    root.add(riverMesh);
+    waterAnims.push({ ...riverWater.maps, ax: 0.007, ay: 0.014 });
     riverSamples = curve.getSpacedPoints(36);
     for (const p of riverSamples) reserves.push({ x: p.x, z: p.z, r: layout.river.width / 2 + 14 });
   }
@@ -1138,16 +1182,19 @@ export function buildCity(scene, cityId) {
   // Sea, beach, and promenade for Tel Aviv
   if (layout.sea) {
     const sea = layout.sea;
-    addBox(root, 1040, 0.08, 2800, lambert(0x1f6f96), sea.x - 20, 0.09, 300);
-    addBox(root, 44, 0.09, 2800, lambert(0xe8d3a4), sea.beachX, 0.075, 300);
-    addBox(root, 64, 0.09, 2800, lambert(0xcdb99e), sea.promenadeX, 0.065, 300);
+    const seaWater = waterMaterial({ color: 0x1a5f84, repeatX: 70, repeatY: 190, roughness: 0.06 });
+    const seaMesh = addBox(root, 1040, 0.08, 2800, seaWater.material, sea.x - 20, 0.09, 300);
+    seaMesh.userData.noCastShadow = true;
+    waterAnims.push({ ...seaWater.maps, ax: 0.004, ay: 0.009 });
+    addBox(root, 44, 0.09, 2800, lambert(0xe8d3a4, { kind: 'sand', repeat: [3, 160] }), sea.beachX, 0.075, 300);
+    addBox(root, 64, 0.09, 2800, lambert(0xcdb99e, { kind: 'concrete', repeat: [5, 160] }), sea.promenadeX, 0.065, 300);
     // White surf line along the shore
     addBox(root, 3.0, 0.1, 2800, basic(0xf4fbff, { toneMapped: false }), -802, 0.1, 300);
   }
 
   // Bridges and overpasses
-  const stoneMat = lambert(0x8a8276);
-  const railMat = lambert(0xcfc6b7);
+  const stoneMat = lambert(0x8a8276, { kind: 'concrete' });
+  const railMat = lambert(0xcfc6b7, { kind: 'plaster' });
   for (const b of (layout.bridges || [])) {
     addBox(root, b.w, 1.15, b.d, lambert(0x7a7266), b.x, b.top - 0.575, b.z);
     addBox(root, b.w + 0.8, 0.3, b.d + 0.8, railMat, b.x, b.top + 0.12, b.z);
@@ -1171,7 +1218,7 @@ export function buildCity(scene, cityId) {
 
   // Turf / plazas, water tower, groves, and towers
   const palmSpots = [];
-  const glassMat = lambert(0x86cfe6, { emissive: 0x2f7f9e, emissiveIntensity: 0.65 });
+  const glassMat = lambert(0x86cfe6, { kind: 'glass', emissive: 0x2f7f9e, emissiveIntensity: 0.6 });
   const flagPole = layout.flag;
   function addPlaza(lm) {
     const r = lm.r;
@@ -1284,7 +1331,7 @@ export function buildCity(scene, cityId) {
   // Roads and lane dashes
   const roadW = 15;
   const roadExtent = layout.radius - 30;
-  const roadMat = lambert(layout.road, { side: THREE.DoubleSide });
+  const roadMat = lambert(layout.road, { side: THREE.DoubleSide, kind: 'road', repeat: [1, 1] });
   const hxMin = layout.sea ? layout.sea.promenadeX + 22 : -roadExtent;
   const hxMax = roadExtent;
   addBox(root, hxMax - hxMin, 0.09, roadW, roadMat, (hxMin + hxMax) / 2, 0.035, 0);
@@ -1621,6 +1668,10 @@ export function buildCity(scene, cityId) {
       if (camera) {
         sky.mesh.position.set(camera.position.x, 0, camera.position.z);
         sky.sunSprite.position.copy(camera.position).setY(0).addScaledVector(sunDirVec, 1900);
+      }
+      for (const w of waterAnims) {
+        w.normalMap.offset.set((t * w.ax) % 1, (t * w.ay) % 1);
+        w.roughnessMap.offset.set((t * w.ax * 0.6) % 1, (t * w.ay * 0.6) % 1);
       }
       world.cheer += (world.cheerTarget - world.cheer) * Math.min(1, dt * 1.8);
       const c = world.cheer;

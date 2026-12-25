@@ -61,8 +61,9 @@ The production build is written to `dist/`.
 ## Tech and assets
 
 - Three.js for rendering and Vite for the dev server and build.
+- Rendering pipeline (`src/render.js`): procedural HDR sky environment lighting (PMREM), physically based materials with generated normal and roughness maps, sun shadow maps, screen-space contact shadows and ambient occlusion, aerial perspective with sun scattering, ACES filmic tone mapping, subtle bloom, temporal anti-aliasing with motion jitter, velocity-based motion blur, FXAA, and a light film grade. Internal resolution scales down automatically when frame time stays high.
 - No backend, accounts, analytics, ads, telemetry, or network calls during play.
-- All models, textures, flags, UI, and sound effects are generated in code. Music is synthesized from public-domain carols, including Carol of the Bells and Jingle Bells. No copyrighted recordings, lyrics, or South Park content are used.
+- All models, textures, environment maps, flags, UI, and sound effects are generated in code. Music is synthesized from public-domain carols, including Carol of the Bells and Jingle Bells. No copyrighted recordings, lyrics, or South Park content are used.
 - Radio is a single Elf Dispatch line with code-generated gibberish voice and auto-fading subtitles. It never repeats a number already shown on the HUD.
 - Save data uses `localStorage` under `sleigh-bells-save-v1` and stores unlocked cities, best score and stars per city, campaign completion, launch-seen state, and settings (volume, sensitivity, invert Y).
 - The approved design and UI rules live in `sleigh-bells-over-baghdad-spec.md`.
@@ -77,7 +78,8 @@ src/
   config.js                    Cities, enemies, weapons, scoring, radio copy
   game.js                      Flight, combat, AI, waves, tunnel, campaign, save, debug hooks
   world.js                     North Pole, Bifrost, city builders, tunnel, snowfall
-  models.js                    Procedural models, flags, pickups, snow globes
+  models.js                    Procedural models, flags, pickups, snow globes, PBR helpers
+  render.js                    HDRI environment, PBR texture maps, post-processing pipeline
   audio.js                     Synthesized music, effects, radio voice
   ui.js                        Menus, HUD, tooltips, touch controls
   style.css                    UI and HUD styling
