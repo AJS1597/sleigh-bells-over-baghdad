@@ -1,0 +1,377 @@
+// Game data and tuning values. Everything a designer would tweak lives here.
+
+export const TITLE = 'Sleigh Bells Over Baghdad';
+
+export const FLAGS = {
+  iraq: {
+    viewBox: '0 0 60 40',
+    svg: `<svg viewBox="0 0 60 40" role="img" aria-label="Flag of Iraq" preserveAspectRatio="none">
+      <rect width="60" height="40" fill="#ffffff"/>
+      <rect width="60" height="13.34" fill="#ce1126"/>
+      <rect y="26.66" width="60" height="13.34" fill="#000000"/>
+      <text x="30" y="23.9" text-anchor="middle" font-size="8.2" font-weight="700" fill="#007a3d"
+        font-family="'Noto Sans Arabic','Droid Arabic Kufi','Arial',sans-serif" direction="rtl">الله أكبر</text>
+    </svg>`,
+  },
+  israel: {
+    viewBox: '0 0 60 40',
+    svg: `<svg viewBox="0 0 60 40" role="img" aria-label="Flag of Israel" preserveAspectRatio="none">
+      <rect width="60" height="40" fill="#ffffff"/>
+      <rect y="4.6" width="60" height="5.2" fill="#0038b8"/>
+      <rect y="30.2" width="60" height="5.2" fill="#0038b8"/>
+      <g transform="translate(30 20)" fill="none" stroke="#0038b8" stroke-width="1.8" stroke-linejoin="miter">
+        <path d="M0 -7.2 L6.24 3.6 L-6.24 3.6 Z"/>
+        <path d="M0 7.2 L6.24 -3.6 L-6.24 -3.6 Z"/>
+      </g>
+    </svg>`,
+  },
+};
+
+export function flagSvg(kind, className = 'flag') {
+  const flag = FLAGS[kind] || FLAGS.iraq;
+  return flag.svg.replace('<svg ', `<svg class="${className}" `);
+}
+
+/** Draw a flag on a 2D canvas for 3D textures. */
+export function drawFlagCanvas(canvas, kind) {
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  if (kind === 'israel') {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#0038b8';
+    ctx.fillRect(0, h * 0.115, w, h * 0.13);
+    ctx.fillRect(0, h * 0.755, w, h * 0.13);
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    const r = h * 0.26;
+    ctx.strokeStyle = '#0038b8';
+    ctx.lineWidth = h * 0.049;
+    ctx.lineJoin = 'miter';
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(0, dir * -r);
+      ctx.lineTo(dir * r * 0.866, dir * r * 0.5);
+      ctx.lineTo(dir * -r * 0.866, dir * r * 0.5);
+      ctx.closePath();
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+  // Iraq
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#ce1126';
+  ctx.fillRect(0, 0, w, h / 3);
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, (h * 2) / 3, w, h / 3);
+  ctx.fillStyle = '#007a3d';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.direction = 'rtl';
+  ctx.font = `700 ${Math.round(h * 0.21)}px "Noto Sans Arabic","Droid Arabic Kufi","Arial",sans-serif`;
+  ctx.fillText('الله أكبر', w / 2, h * 0.515);
+}
+
+// Flight and camera tuning
+export const FLIGHT = {
+  minSpeed: 30,
+  maxSpeed: 100,
+  speedEase: 45,
+  throttleStart: 0.65,
+  throttleRate: 0.58,
+  maxBank: 70 * Math.PI / 180,
+  maxRollRate: 100 * Math.PI / 180,
+  liftTurnRate: 45 * Math.PI / 180,
+  maxPitchRate: 55 * Math.PI / 180,
+  maxRudderRate: 30 * Math.PI / 180,
+  autoLevelRate: 40 * Math.PI / 180,
+  maxPitch: 65 * Math.PI / 180,
+  ceiling: 450,
+  groundFail: 1.0,
+  fovReins: 72,
+  fovAim: 48,
+  aimSensitivity: 0.65,
+  mouseStickX: 0.0031,
+  mouseStickY: 0.0026,
+  stickDecay: 1.7,
+  deadzone: 0.04,
+  boundaryRadius: 880,
+};
+
+export const WEAPONS = {
+  blaster: {
+    fireRate: 10,
+    damage: 25,
+    speed: 650,
+    heatPerShot: 4,
+    coolRate: 22,
+    coolDelay: 0.35,
+    overheatReset: 40,
+    maxHeat: 100,
+  },
+  rocket: {
+    start: 4,
+    max: 4,
+    speed: 140,
+    turnRate: 110 * Math.PI / 180,
+    life: 3.5,
+    damage: 125,
+    homingRadius: 6,
+  },
+  dust: {
+    start: 2,
+    max: 4,
+    cooldown: 1.0,
+    radius: 150,
+    activeTime: 2.5,
+  },
+  pickup: {
+    heal: 15,
+    dust: 1,
+    magnet: 28,
+    life: 40,
+  },
+};
+
+// Nine reindeer. HUD order. Positions are local to the sleigh rig, forward is -Z.
+export const REINDEER = [
+  { id: 'rudolph', name: 'Rudolph', maxHp: 150, speed: 3.0, steer: 4.5, pos: [0, -2.0, -21.0], isRudolph: true, coat: 0x9a5a32, harness: 0xd42a2a, scale: 1.22 },
+  { id: 'dasher', name: 'Dasher', maxHp: 100, speed: 1.0, steer: 1.5, pos: [-5.0, -2.35, -17.5], coat: 0x8a5130, harness: 0xf2b632, scale: 1.14 },
+  { id: 'dancer', name: 'Dancer', maxHp: 100, speed: 1.0, steer: 1.5, pos: [5.0, -2.35, -17.5], coat: 0x7d4a2d, harness: 0x2f9e5b, scale: 1.14 },
+  { id: 'prancer', name: 'Prancer', maxHp: 100, speed: 1.0, steer: 1.0, pos: [-6.2, -1.9, -23.0], coat: 0x92603c, harness: 0x2f9e5b, scale: 1.13 },
+  { id: 'vixen', name: 'Vixen', maxHp: 100, speed: 1.0, steer: 1.0, pos: [6.2, -1.9, -23.0], coat: 0x84512f, harness: 0xd42a2a, scale: 1.13 },
+  { id: 'comet', name: 'Comet', maxHp: 100, speed: 1.0, steer: 0.75, pos: [-5.2, -1.5, -28.0], coat: 0x8f5b37, harness: 0xf2b632, scale: 1.14 },
+  { id: 'cupid', name: 'Cupid', maxHp: 100, speed: 1.0, steer: 0.75, pos: [5.2, -1.5, -28.0], coat: 0x7c4b2e, harness: 0xf2b632, scale: 1.14 },
+  { id: 'donner', name: 'Donner', maxHp: 125, speed: 1.25, steer: 0.5, pos: [-3.3, -1.1, -32.0], coat: 0x6f4229, harness: 0xd42a2a, scale: 1.18 },
+  { id: 'blitzen', name: 'Blitzen', maxHp: 125, speed: 1.25, steer: 0.5, pos: [3.3, -1.1, -32.0], coat: 0x673d26, harness: 0x2f9e5b, scale: 1.18 },
+];
+
+export const TOTAL_SPEED_WEIGHT = REINDEER.reduce((s, r) => s + r.speed, 0);
+export const TOTAL_STEER_WEIGHT = REINDEER.reduce((s, r) => s + r.steer, 0);
+
+// Threat tuning. Hit points, blaster/rocket damage and spawn counts are locked;
+// behavior timings and damage values can be tuned.
+export const ENEMIES = {
+  fighter: {
+    name: 'Fighter',
+    hull: 100,
+    parts: { wingL: 50, wingR: 50, engine: 60, tail: 40 },
+    crippleParts: ['wingL', 'wingR', 'engine', 'tail'],
+    markerHeight: 7.5,
+    markerSize: 5,
+    orbitRadius: [160, 270],
+    orbitSpeed: [0.3, 0.44],
+    speed: 62,
+    burstEvery: [2.5, 3.6],
+    burstSize: 5,
+    burstGap: 0.13,
+    bulletSpeed: 220,
+    bulletSpread: 0.03,
+    dmgSleigh: 10,
+    dmgReindeer: 25,
+    fireRange: [280, 640],
+    score: 100,
+  },
+  rpg: {
+    name: 'RPG team',
+    hull: 75,
+    part: 25,
+    fireEvery: 4.5,
+    aimTime: 1.4,
+    projectileSpeed: 65,
+    dmgSleigh: 30,
+    dmgReindeer: 45,
+    markerHeight: 5.2,
+    markerSize: 3.6,
+    score: 100,
+  },
+  mortar: {
+    name: 'Mortar crew',
+    hull: 100,
+    part: 50,
+    fireEvery: 5.5,
+    flightTime: 2.2,
+    radius: 28,
+    reindeerRadius: 40,
+    dmgSleigh: 20,
+    dmgReindeer: 20,
+    markerHeight: 5.2,
+    markerSize: 3.6,
+    score: 100,
+  },
+  drone: {
+    name: 'Drone',
+    hull: 75,
+    markerHeight: 3.2,
+    markerSize: 2.8,
+    orbitRadius: [85, 150],
+    speed: 26,
+    burstEvery: [1.8, 2.7],
+    burstSize: 3,
+    burstGap: 0.12,
+    bulletSpeed: 150,
+    bulletSpread: 0.045,
+    dmgSleigh: 8,
+    dmgReindeer: 15,
+    fireRange: [0, 230],
+    score: 100,
+  },
+  aa: {
+    name: 'Anti-air truck',
+    hull: 100,
+    part: 50,
+    patrolRange: 18,
+    patrolSpeed: 0.16,
+    fireEvery: 2.5,
+    burstSize: 3,
+    burstGap: 0.11,
+    bulletSpeed: 200,
+    bulletSpread: 0.04,
+    dmgSleigh: 10,
+    dmgReindeer: 20,
+    range: 460,
+    markerHeight: 6.4,
+    markerSize: 4,
+    score: 100,
+  },
+  missile: {
+    name: 'Missile launcher',
+    hull: 125,
+    part: 50,
+    fireEvery: 8,
+    range: 1000,
+    missileSpeed: 85,
+    missileTurn: 55 * Math.PI / 180,
+    missileLife: 9,
+    dmgSleigh: 50,
+    dmgReindeer: 30,
+    maxOwn: 2,
+    markerHeight: 6.4,
+    markerSize: 4,
+    score: 100,
+  },
+  battery: {
+    name: 'Iron Dome battery',
+    hull: 200,
+    pods: 60,
+    fireEvery: 5.5,
+    range: 1200,
+    interceptorSpeed: 95,
+    interceptorTurn: 60 * Math.PI / 180,
+    interceptorLife: 10,
+    dmgSleigh: 55,
+    dmgReindeer: 35,
+    maxOwn: 2,
+    markerHeight: 14,
+    markerSize: 6,
+    score: 100,
+  },
+  interceptor: {
+    name: 'Interceptor',
+    hull: 50,
+    speed: 95,
+    turn: 60 * Math.PI / 180,
+    life: 10,
+    dmgSleigh: 55,
+    dmgReindeer: 35,
+  },
+};
+
+export const SCORING = {
+  win: 1000,
+  present: 200,
+  threat: 100,
+  reindeer: 250,
+  rudolph: 500,
+  blasterAccuracy: 300,
+  rocketAccuracy: 150,
+  timePerSecond: 5,
+};
+
+export const CITIES = {
+  baghdad: {
+    id: 'baghdad',
+    name: 'Baghdad',
+    country: 'Iraq',
+    flag: 'iraq',
+    index: 0,
+    houses: 8,
+    threats: 16,
+    parTime: 360,
+    stars2: 4500,
+    stars3: 6200,
+    objective: 'Deliver 8 presents and transform all 16 threats.',
+    initial: { fighter: 2, rpg: 4, mortar: 2, drone: 3 },
+    waves: [
+      { when: 'transformed', trigger: 5, units: { fighter: 2, rpg: 1, mortar: 1, drone: 1 }, radio: 'More threats inbound.' },
+    ],
+    music: 'baghdad',
+    startRadio: 'Rings drop presents by themselves. Keep an eye on the team bars.',
+    flyover: { radius: 560, height: 215, speed: 0.055 },
+  },
+  fallujah: {
+    id: 'fallujah',
+    name: 'Fallujah',
+    country: 'Iraq',
+    flag: 'iraq',
+    index: 1,
+    houses: 8,
+    threats: 18,
+    parTime: 420,
+    stars2: 4800,
+    stars3: 6500,
+    objective: 'Deliver 8 presents and transform all 18 threats.',
+    initial: { fighter: 2, rpg: 4, mortar: 2, drone: 2, aa: 2, missile: 2 },
+    waves: [
+      { when: 'transformed', trigger: 7, units: { fighter: 2, aa: 1, missile: 1 }, radio: 'More threats inbound.' },
+    ],
+    music: 'fallujah',
+    startRadio: '',
+    flyover: { radius: 540, height: 205, speed: 0.055 },
+  },
+  telAviv: {
+    id: 'telAviv',
+    name: 'Tel Aviv',
+    country: 'Israel',
+    flag: 'israel',
+    index: 2,
+    houses: 10,
+    threats: 20,
+    parTime: 600,
+    stars2: 5300,
+    stars3: 7200,
+    objective: 'Deliver 10 presents and transform all 20 threats. Bring down all three Iron Dome batteries and fly the tunnel.',
+    initial: { battery: 3, fighter: 3, rpg: 2, mortar: 2, drone: 1, aa: 1, missile: 1 },
+    waves: [
+      { when: 'transformed', trigger: 6, units: { fighter: 1, rpg: 1, mortar: 1 }, radio: 'More threats inbound.' },
+      { when: 'tunnelExit', units: { fighter: 1, drone: 1, aa: 1, missile: 1 }, radio: 'More threats inbound.' },
+    ],
+    music: 'telAvivDome',
+    startRadio: '',
+    flyover: { radius: 600, height: 225, speed: 0.05 },
+  },
+};
+
+export const CITY_ORDER = ['baghdad', 'fallujah', 'telAviv'];
+
+export const RADIO = {
+  missileFirst: 'Missile! Ctrl for flare dust.',
+  rudolphLost: 'Rudolph is lost. The nose light is out, and the sleigh will be slower and harder to turn.',
+  reindeerLost: (name) => `${name} is lost. The sleigh is pulling less.`,
+  batteriesDown: 'All three batteries are down. The tunnel is open.',
+  decoyFirst: 'That is how you waste a missile.',
+  interceptorFirst: 'Interceptor away. Dust it or shoot it.',
+  batteryFirst: 'One battery down. Two snow globes to go.',
+  batterySecond: 'Two batteries down. One snow globe to go.',
+  lastPresent: 'Last present. Find the ring.',
+  cityWin: "City's clear. Listen to those bells.",
+  telAvivWin: 'Tel Aviv is clear. Take a lap.',
+  northPole: 'Launching from the North Pole. Mind the elves.',
+  tunnelOpen: 'All three batteries are down. The tunnel is open.',
+};
+
+export const SETTINGS_DEFAULTS = { volume: 70, sensitivity: 1.0, invertY: false };
