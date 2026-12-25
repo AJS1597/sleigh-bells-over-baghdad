@@ -559,6 +559,7 @@ export class UI {
       r.fadeT += dt;
       if (r.fadeT >= 0.38) {
         line.classList.add('hidden');
+        line.textContent = '';
         this.radio = null;
       }
     }
