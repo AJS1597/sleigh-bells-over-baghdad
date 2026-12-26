@@ -267,11 +267,87 @@ export class UI {
       </section>`);
   }
 
+  showIceIntro(data) {
+    const quiet = data.nextName
+      ? rowHtml('ice-continue', `Skip to ${data.nextName}`, '›')
+      : rowHtml('quit-title', 'Back to title', '›');
+    this.setScreen('ice-intro', `
+      <section class="screen screen-ice scrim" role="dialog" aria-modal="true" aria-labelledby="ice-intro-heading">
+        <div class="panel panel-compact">
+          <h2 id="ice-intro-heading">North Pole run</h2>
+          <p class="reason">Carry reinforcements to Santa. Dodge open water, and keep moving: the ice cracks behind you.</p>
+          <p class="hint">A and D: steer. Space: handbrake. Tap the handbrake to drift.</p>
+          <div class="menu-group">
+            <button type="button" class="btn-primary" data-primary data-action="ice-start">Start run</button>
+            ${quiet}
+          </div>
+        </div>
+      </section>`);
+  }
+
+  showIceFail(data) {
+    const quiet = data.nextName
+      ? rowHtml('ice-continue', `Skip to ${data.nextName}`, '›')
+      : rowHtml('quit-title', 'Back to title', '›');
+    this.setScreen('ice-fail', `
+      <section class="screen screen-ice scrim" role="dialog" aria-modal="true" aria-labelledby="ice-fail-heading">
+        <div class="panel panel-compact">
+          <h2 id="ice-fail-heading">The ice gave way</h2>
+          <p class="reason">${esc(data.reason)}</p>
+          <div class="menu-group">
+            <button type="button" class="btn-primary" data-primary data-action="ice-retry">Retry run</button>
+            ${quiet}
+          </div>
+        </div>
+      </section>`);
+  }
+
+  showIceResult(data) {
+    const quiet = data.nextCity ? rowHtml('quit-title', 'Back to title', '›') : '';
+    const primary = data.nextCity
+      ? `<button type="button" class="btn-primary" data-primary data-action="ice-continue">Continue to ${esc(data.nextName)}</button>`
+      : `<button type="button" class="btn-primary" data-primary data-action="quit-title">Back to title</button>`;
+    this.setScreen('ice-result', `
+      <section class="screen screen-ice scrim" role="dialog" aria-modal="true" aria-labelledby="ice-result-heading">
+        <div class="panel panel-compact result-panel">
+          <h2 id="ice-result-heading">Reinforcements delivered</h2>
+          <p class="reason">Santa holds the line. The North Pole lights up.</p>
+          <div class="menu-group">
+            ${primary}
+            ${quiet}
+          </div>
+        </div>
+      </section>`);
+  }
+
   // -------------------------------------------------------------------------
   // HUD construction and updates
   // -------------------------------------------------------------------------
 
   buildHUD() {
+    this.iceHud = document.getElementById('ice-hud');
+    if (this.iceHud) {
+      this.iceHud.innerHTML = `
+        <div class="ice-top">
+          <div class="ice-goal"><span>North Pole</span></div>
+          <div class="ice-track">
+            <div class="ice-track-fill" id="ice-progress-fill"></div>
+            <div class="ice-track-marker" id="ice-progress-marker"></div>
+          </div>
+        </div>
+        <div id="ice-warning" class="ice-warning hidden">Ice breaking behind</div>
+        <div class="ice-bottom">
+          <span class="ice-hint">A and D: steer. Space: handbrake.</span>
+          <span class="ice-speed"><span id="ice-speed-value">0</span> m/s</span>
+        </div>`;
+      this.iceEl = {
+        root: this.iceHud,
+        fill: this.iceHud.querySelector('#ice-progress-fill'),
+        marker: this.iceHud.querySelector('#ice-progress-marker'),
+        warning: this.iceHud.querySelector('#ice-warning'),
+        speed: this.iceHud.querySelector('#ice-speed-value'),
+      };
+    }
     const rows = REINDEER.map((r) => `
       <div class="reindeer-row" data-id="${r.id}">
         <span class="reindeer-name">${esc(r.name)}</span>
@@ -384,6 +460,37 @@ export class UI {
 
   setTouchMode(on) {
     document.body.classList.toggle('touch', !!on);
+  }
+
+  showIceHud(show) {
+    if (!this.iceEl) return;
+    this.iceEl.root.classList.toggle('hidden', !show);
+    this.iceEl.root.setAttribute('aria-hidden', show ? 'false' : 'true');
+    if (!show) {
+      this.iceEl.warning.classList.add('hidden');
+      this.iceEl.root.classList.remove('danger');
+    }
+  }
+
+  updateIceHud({ progress = 0, speed = 0, danger = false } = {}) {
+    if (!this.iceEl) return;
+    const p = Math.max(0, Math.min(1, progress));
+    const pct = `${(p * 100).toFixed(1)}%`;
+    if (this.hudCache.icePct !== pct) {
+      this.hudCache.icePct = pct;
+      this.iceEl.fill.style.width = pct;
+      this.iceEl.marker.style.left = pct;
+    }
+    const sp = String(Math.round(speed));
+    if (this.hudCache.iceSpeed !== sp) {
+      this.hudCache.iceSpeed = sp;
+      this.iceEl.speed.textContent = sp;
+    }
+    if (this.hudCache.iceDanger !== danger) {
+      this.hudCache.iceDanger = danger;
+      this.iceEl.warning.classList.toggle('hidden', !danger);
+      this.iceEl.root.classList.toggle('danger', !!danger);
+    }
   }
 
   setTouchThrottle(value) {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { REINDEER } from './config.js';
+import { REINDEER, ICE_DRIFT } from './config.js';
 import {
   lambert, basic, addBox, addSphere, addCylinder, cylinderBetween, createPlayerRig,
   addFlagPole, glowSprite, createSnowGlobe, flagMaterial, flagTexture, createHouseModel,
@@ -652,6 +652,564 @@ export function buildBifrost(scene, renderer) {
   }
 
   return { root, tick };
+}
+
+// ---------------------------------------------------------------------------
+// North Pole ice drift (hidden Konami bonus between stages)
+// ---------------------------------------------------------------------------
+
+function iceSurfaceTexture(rx, ry) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 512, 512);
+  g.addColorStop(0, '#b9d6ee');
+  g.addColorStop(0.5, '#9dbfdd');
+  g.addColorStop(1, '#86aacb');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 512);
+  const rng = mulberry32(4411);
+  for (let i = 0; i < 80; i++) {
+    ctx.strokeStyle = `rgba(255,255,255,${0.04 + rng() * 0.11})`;
+    ctx.lineWidth = 1 + rng() * 5;
+    const x = rng() * 512, y = rng() * 512, len = 30 + rng() * 130, a = rng() * Math.PI;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 16; i++) {
+    let x = rng() * 512, y = rng() * 512;
+    ctx.strokeStyle = 'rgba(57,95,136,0.30)';
+    ctx.lineWidth = 0.7 + rng() * 1.3;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let k = 0; k < 6; k++) {
+      x += (rng() - 0.5) * 95;
+      y += (rng() - 0.5) * 95;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  for (let i = 0; i < 45; i++) {
+    ctx.fillStyle = `rgba(255,255,255,${0.05 + rng() * 0.09})`;
+    ctx.beginPath();
+    ctx.ellipse(rng() * 512, rng() * 512, 12 + rng() * 40, 5 + rng() * 14, rng() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(rx, ry);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function addIcePine(parent, x, z, s, mats) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  addCylinder(g, 0.4 * s, 0.55 * s, 2.6 * s, 5, mats.trunk, 0, 1.3 * s, 0);
+  for (let i = 0; i < 3; i++) {
+    const r = (3.9 - i * 0.9) * s, h = (4.5 - i * 0.35) * s, y = (2.7 + i * 2.0) * s;
+    addCylinder(g, 0.02, r, h, 6, mats.leaf, 0, y + h / 2, 0);
+    if (i > 0) addCylinder(g, 0.01, r * 0.55, h * 0.32, 6, mats.snow, 0, y + h * 0.82, 0);
+  }
+  parent.add(g);
+  return g;
+}
+
+function addCargoElf(parent, x, y, z, color) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  const green = lambert(color);
+  const skin = lambert(0xf0c9a0);
+  const dark = lambert(0x24262e);
+  addBox(g, 0.28, 0.5, 0.28, dark, -0.14, 0.25, 0);
+  addBox(g, 0.28, 0.5, 0.28, dark, 0.14, 0.25, 0);
+  addBox(g, 0.6, 0.65, 0.38, green, 0, 0.85, 0);
+  addBox(g, 0.64, 0.14, 0.42, lambert(0xd62828), 0, 0.78, 0);
+  addSphere(g, 0.23, skin, 0, 1.4, 0, 1, 1.05, 0.95, 7);
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.75, 6), green);
+  hat.position.set(0.06, 2.0, 0);
+  hat.rotation.z = -0.25;
+  g.add(hat);
+  addSphere(g, 0.1, basic(0xffd166, { toneMapped: false }), 0.18, 2.42, 0, 1, 1, 1, 5);
+  parent.add(g);
+}
+
+function buildIceTrain() {
+  const train = new THREE.Group();
+  const red = lambert(0xb01824, { roughness: 0.42, metalness: 0.2 });
+  const darkRed = lambert(0x7a1019, { roughness: 0.45 });
+  const green = lambert(0x1f6b45, { roughness: 0.45 });
+  const dark = lambert(0x24262e, { roughness: 0.55, metalness: 0.4 });
+  const gold = lambert(0xf2b632, { kind: 'gold' });
+  const snow = lambert(0xf7fbff, { kind: 'snow' });
+  const winMat = basic(0xffd27a, { toneMapped: false });
+  const cargoCols = [0xd62828, 0x1f8a4c, 0x2f6fd0, 0xf2c14e, 0xe07a2f, 0x8e44ad];
+
+  const engine = new THREE.Group();
+  engine.position.set(0, 0, -7.2);
+  train.add(engine);
+  addBox(engine, 3.5, 0.8, 7.0, dark, 0, 1.15, 0);
+  const boiler = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.65, 5.0, 10), red);
+  boiler.rotation.x = Math.PI / 2;
+  boiler.position.set(0, 2.55, -0.85);
+  engine.add(boiler);
+  for (const z of [-2.6, -0.9, 0.8]) {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(1.58, 0.11, 5, 12), gold);
+    band.position.set(0, 2.55, z);
+    engine.add(band);
+  }
+  addCylinder(engine, 1.28, 1.28, 0.8, 10, dark, 0, 2.55, -3.55, Math.PI / 2);
+  addCylinder(engine, 0.62, 0.9, 1.7, 8, dark, 0, 4.65, -2.8);
+  addCylinder(engine, 0.85, 0.7, 0.35, 8, gold, 0, 5.55, -2.8);
+  addSphere(engine, 0.45, snow, 0, 5.85, -2.8, 1.2, 0.5, 1.2, 7);
+  addCylinder(engine, 0.45, 0.6, 0.65, 8, gold, 0, 4.25, -1.1);
+  addSphere(engine, 0.3, gold, 0, 4.75, -1.1, 1, 1, 1, 7);
+  addBox(engine, 3.5, 3.4, 2.8, darkRed, 0, 3.05, 2.25);
+  addBox(engine, 4.0, 0.4, 3.2, snow, 0, 4.95, 2.25);
+  addBox(engine, 2.0, 1.25, 0.16, winMat, 0, 3.8, 3.67);
+  addBox(engine, 0.16, 1.15, 1.5, winMat, -1.77, 3.8, 2.25);
+  addBox(engine, 0.16, 1.15, 1.5, winMat, 1.77, 3.8, 2.25);
+  addBox(engine, 2.4, 0.55, 0.22, gold, 0, 2.45, 3.67);
+  addSphere(engine, 0.5, snow, -1.35, 5.2, 2.0, 1.4, 0.45, 1.3, 7);
+  for (const z of [-2.6, -0.5, 1.6]) {
+    for (const x of [-1.95, 1.95]) {
+      addCylinder(engine, 0.82, 0.82, 0.34, 10, dark, x, 0.85, z, 0, 0, Math.PI / 2);
+      addCylinder(engine, 0.36, 0.36, 0.4, 8, gold, x, 0.85, z, 0, 0, Math.PI / 2);
+    }
+  }
+  addBox(engine, 3.0, 0.75, 0.55, gold, 0, 1.0, -3.92, 0, 0.35, 0);
+  addCylinder(engine, 0.55, 0.55, 0.45, 8, gold, 0, 3.0, -4.02, Math.PI / 2);
+  const lamp = glowSprite('#ffe7a0', 7, 'ice-lamp');
+  lamp.position.set(0, 3.0, -4.45);
+  engine.add(lamp);
+  const beam = new THREE.Mesh(
+    new THREE.ConeGeometry(6.5, 28, 12, 1, true),
+    basic(0xffe7a0, { transparent: true, opacity: 0.04, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+  );
+  beam.rotation.x = -Math.PI / 2;
+  beam.position.set(0, 2.4, -18.5);
+  engine.add(beam);
+
+  const carSpecs = [
+    { z: -0.2, body: green },
+    { z: 5.0, body: red },
+    { z: 10.2, body: green },
+  ];
+  carSpecs.forEach((spec, ci) => {
+    const car = new THREE.Group();
+    car.position.set(0, 0, spec.z);
+    train.add(car);
+    addBox(car, 3.6, 0.65, 5.0, dark, 0, 1.35, 0);
+    addBox(car, 3.5, 0.4, 4.9, spec.body, 0, 1.85, 0);
+    addBox(car, 3.5, 0.5, 0.22, gold, 0, 2.2, -2.4);
+    addBox(car, 3.5, 0.5, 0.22, gold, 0, 2.2, 2.4);
+    addBox(car, 0.5, 0.34, 1.0, dark, 0, 1.4, -2.85);
+    for (const zz of [-1.5, 1.5]) {
+      for (const xx of [-1.9, 1.9]) {
+        addCylinder(car, 0.7, 0.7, 0.3, 9, dark, xx, 0.75, zz, 0, 0, Math.PI / 2);
+        addCylinder(car, 0.3, 0.3, 0.34, 7, gold, xx, 0.75, zz, 0, 0, Math.PI / 2);
+      }
+    }
+    const cols = [cargoCols[(ci * 2) % 6], cargoCols[(ci * 2 + 2) % 6], cargoCols[(ci * 2 + 4) % 6]];
+    const gifts = [
+      [-0.95, 2.95, -0.95, 1.4, 1.4, 1.4, 0.3, 0],
+      [0.95, 2.72, -0.8, 1.2, 1.0, 1.2, -0.2, 1],
+      [-0.25, 2.75, 1.05, 1.5, 1.1, 1.3, 0.15, 2],
+      [1.15, 3.25, 1.0, 1.0, 1.7, 1.0, 0.4, 1],
+    ];
+    gifts.forEach((g) => {
+      addBox(car, g[3], g[4], g[5], lambert(cols[g[7]], { roughness: 0.5 }), g[0], g[1], g[2], g[6]);
+      addBox(car, g[3] + 0.05, g[4] + 0.05, 0.24, gold, g[0], g[1], g[2], g[6]);
+      addBox(car, 0.24, g[4] + 0.05, g[5] + 0.05, gold, g[0], g[1], g[2], g[6]);
+      addSphere(car, 0.27, gold, g[0], g[1] + g[4] / 2 + 0.2, g[2], 1.2, 0.6, 1.2, 6);
+    });
+    addBox(car, 3.72, 0.14, 0.45, snow, 0, 2.08, 2.35);
+    addSphere(car, 0.42, snow, -1.35, 2.95, 0.5, 1.3, 0.45, 1.1, 7);
+    if (ci === 0) addCargoElf(car, -1.05, 2.05, 1.75, 0x2f9e5b);
+    if (ci === 1) addCargoElf(car, 1.05, 2.05, -1.7, 0xd62828);
+    if (ci === 2) addCargoElf(car, -1.05, 2.05, 1.8, 0x2f9e5b);
+  });
+  return train;
+}
+
+function generateIceCourse() {
+  const rng = mulberry32(7731);
+  const holes = [];
+  const gates = [];
+  const HALF = ICE_DRIFT.halfWidth;
+  const LEN = ICE_DRIFT.length;
+  let z = -130;
+  let lastSide = 0;
+  let idx = 0;
+  while (z > -LEN + 145) {
+    const prog = Math.min(1, (-z) / LEN);
+    if (idx < 2) {
+      const side = idx === 0 ? 1 : -1;
+      holes.push({ x: -side * 11, z, r: 6.5 });
+      gates.push({ z, gapX: side * 12 });
+      lastSide = side;
+      z -= 56;
+    } else {
+      const gapSide = -lastSide;
+      lastSide = gapSide;
+      const lane = 14 + prog * 2.5;
+      const gapEdge = gapSide * (lane - (9.5 - prog * 1.0));
+      const outer = -gapSide * (HALF + 8);
+      const a = Math.min(outer, gapEdge);
+      const b = Math.max(outer, gapEdge);
+      const span = b - a;
+      const rad = 7.5 + rng() * 1.0;
+      const count = Math.max(1, Math.ceil((span - 2 * rad) / (rad * 1.25)) + 1);
+      for (let k = 0; k < count; k++) {
+        const t = count === 1 ? 0.5 : k / (count - 1);
+        const cx = a + rad + t * (span - 2 * rad);
+        holes.push({ x: cx, z: z + (rng() - 0.5) * 2.5, r: rad * (0.92 + rng() * 0.16) });
+      }
+      gates.push({ z, gapX: gapSide * Math.min(HALF - 1.9, lane + 1.0) });
+      z -= (58 - prog * 10) + rng() * 5;
+    }
+    idx++;
+  }
+  return { holes, gates };
+}
+
+export function buildIceDrift(scene, renderer) {
+  const root = new THREE.Group();
+  scene.add(root);
+  scene.background = new THREE.Color(0x081431);
+  const LEN = ICE_DRIFT.length;
+  const HALF = ICE_DRIFT.halfWidth;
+  const skyCfg = { top: 0x06102c, horizon: 0x39588f, sun: 0xcfe6ff, sunDir: [-0.35, 0.38, -0.85], stars: 1.0 };
+  applySceneEnvironment(scene, renderer, skyCfg, { color: 0x16264f, near: 100, far: 520, strength: 0.6 }, { ground: 0xd7e7ff, intensity: 0.8 });
+  const sky = createSky(skyCfg);
+  root.add(sky.mesh, sky.sunSprite);
+  root.add(new THREE.HemisphereLight(0x9bb8ff, 0x31456b, 0.92));
+  const moon = new THREE.DirectionalLight(0xd7e5ff, 1.45);
+  moon.position.set(-80, 120, 60);
+  root.add(moon, moon.target);
+  scene.userData.sunLight = null;
+  scene.userData.sunDir = new THREE.Vector3(...skyCfg.sunDir).normalize();
+  scene.userData.lightDir = scene.userData.sunDir.clone();
+  scene.userData.shadowExtent = 100;
+
+  // Aurora ribbons that follow the run ahead of the camera.
+  const auroraMats = [];
+  const auroraGroup = new THREE.Group();
+  root.add(auroraGroup);
+  const auroraDefs = [
+    ['#41f0a3', '#3bc9ff', '#8c6bff', -70, 150, 40],
+    ['#ff7ad9', '#5be7ff', '#64ffb4', 75, 165, -30],
+  ];
+  auroraDefs.forEach(([a, b, c, x, y, z], k) => {
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uA: { value: new THREE.Color(a) }, uB: { value: new THREE.Color(b) }, uC: { value: new THREE.Color(c) } },
+      vertexShader: `
+        uniform float uTime; varying vec2 vUv;
+        void main() {
+          vUv = uv; vec3 p = position;
+          p.z += sin(p.x * 0.022 + uTime * 0.45 + p.y * 0.024 + ${k}.0) * 16.0;
+          p.y += sin(p.x * 0.034 + uTime * 0.3 + ${k}.0) * 5.0;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: `
+        uniform float uTime; uniform vec3 uA; uniform vec3 uB; uniform vec3 uC; varying vec2 vUv;
+        void main() {
+          float band = smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.5, 1.0, vUv.y));
+          float edge = smoothstep(0.0, 0.16, vUv.x) * (1.0 - smoothstep(0.84, 1.0, vUv.x));
+          float stripe = 0.55 + 0.45 * sin(vUv.x * 26.0 + uTime * 0.55 + vUv.y * 8.0 + ${k}.0);
+          vec3 col = mix(uA, uB, smoothstep(0.1, 0.55, vUv.x));
+          col = mix(col, uC, smoothstep(0.55, 0.95, vUv.x));
+          gl_FragColor = vec4(col, band * edge * stripe * 0.42);
+        }`,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false,
+    });
+    auroraMats.push(mat);
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(520, 105, 26, 6), mat);
+    plane.position.set(x, y, z);
+    plane.rotation.x = -0.1;
+    auroraGroup.add(plane);
+  });
+
+  // Frozen lake surface.
+  const iceTex = iceSurfaceTexture(4, 31);
+  const iceMat = new THREE.MeshStandardMaterial({ map: iceTex, color: 0xdfeaf5, roughness: 0.42, metalness: 0.02, envMapIntensity: 0.55 });
+  const ice = new THREE.Mesh(new THREE.PlaneGeometry(190, LEN + 300), iceMat);
+  ice.rotation.x = -Math.PI / 2;
+  ice.position.set(0, 0, 80 - (LEN + 300) / 2);
+  root.add(ice);
+
+  const rng = mulberry32(5507);
+  const snowMat = lambert(0xf7fbff, { kind: 'snow' });
+  const pineMats = { trunk: lambert(0x4d3322), leaf: lambert(0x1b4d36, { kind: 'foliage' }), snow: snowMat };
+
+  // Snowbanks along the edges of the channel.
+  const bankGeo = new THREE.SphereGeometry(1, 8, 5);
+  const bankCount = 84;
+  const banks = new THREE.InstancedMesh(bankGeo, snowMat, bankCount);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < bankCount; i++) {
+    const side = i % 2 ? 1 : -1;
+    const z = 70 - (i / (bankCount - 1)) * (LEN + 310);
+    dummy.position.set(side * (HALF + 11 + rng() * 10), 0.6 + rng() * 0.5, z + (rng() - 0.5) * 14);
+    dummy.rotation.set(0, rng() * Math.PI, 0);
+    dummy.scale.set(5 + rng() * 5, 1.4 + rng() * 1.2, 7 + rng() * 7);
+    dummy.updateMatrix();
+    banks.setMatrixAt(i, dummy.matrix);
+  }
+  root.add(banks);
+
+  // Pines and lantern posts along both banks.
+  for (let i = 0; i < 18; i++) {
+    const side = i % 2 ? 1 : -1;
+    const z = -20 - i * 68 - rng() * 18;
+    addIcePine(root, side * (HALF + 14 + rng() * 10), z, 0.85 + rng() * 0.65, pineMats);
+  }
+  const postMat = lambert(0x3a2a24);
+  const lampMat = basic(0xffdf9e, { toneMapped: false });
+  for (let i = 0; i < 16; i++) {
+    const side = i % 2 ? 1 : -1;
+    const z = -55 - i * 70;
+    const x = side * (HALF + 6.5);
+    addCylinder(root, 0.2, 0.3, 7.2, 6, postMat, x, 3.6, z);
+    addSphere(root, 0.55, lampMat, x, 7.4, z, 1, 1, 1, 7);
+    if (i % 2 === 0) {
+      const glow = glowSprite('#ffdf9e', 4.5, 'ice-post');
+      glow.position.set(x, 7.4, z);
+      root.add(glow);
+    }
+  }
+
+  // Open water holes (instanced discs + rims + shards).
+  const { holes, gates } = generateIceCourse();
+  const holeWaterGeo = new THREE.CircleGeometry(1, 12);
+  holeWaterGeo.rotateX(-Math.PI / 2);
+  const holeWaterMat = new THREE.MeshStandardMaterial({ color: 0x030d1c, roughness: 0.32, metalness: 0.0, envMapIntensity: 0.12 });
+  const holeRimGeo = new THREE.RingGeometry(0.97, 1.17, 12);
+  holeRimGeo.rotateX(-Math.PI / 2);
+  const holeRimMat = lambert(0xd9eeff, { roughness: 0.18, emissive: 0x1b3550, emissiveIntensity: 0.45 });
+  const holeWater = new THREE.InstancedMesh(holeWaterGeo, holeWaterMat, holes.length);
+  const holeRim = new THREE.InstancedMesh(holeRimGeo, holeRimMat, holes.length);
+  holes.forEach((h, i) => {
+    dummy.position.set(h.x, 0.062, h.z);
+    dummy.rotation.set(0, ((i * 47) % 360) * Math.PI / 180, 0);
+    dummy.scale.set(h.r * 1.03, 1, h.r * 0.94);
+    dummy.updateMatrix();
+    holeWater.setMatrixAt(i, dummy.matrix);
+    dummy.position.y = 0.072;
+    dummy.scale.set(h.r * 1.02, 1, h.r * 0.94);
+    dummy.updateMatrix();
+    holeRim.setMatrixAt(i, dummy.matrix);
+  });
+  root.add(holeWater, holeRim);
+  const shardGeo = new THREE.BoxGeometry(1, 1, 1);
+  const shardMat = lambert(0xdff2ff, { roughness: 0.16, emissive: 0x234b6d, emissiveIntensity: 0.45 });
+  const shardCount = holes.length * 6;
+  const shards = new THREE.InstancedMesh(shardGeo, shardMat, shardCount);
+  let si = 0;
+  holes.forEach((h) => {
+    for (let k = 0; k < 6; k++) {
+      const a = rng() * Math.PI * 2;
+      const rr = h.r * 1.04 + rng() * 1.2;
+      dummy.position.set(h.x + Math.cos(a) * rr, 0.12 + rng() * 0.2, h.z + Math.sin(a) * rr);
+      dummy.rotation.set((rng() - 0.5) * 0.5, rng() * Math.PI, (rng() - 0.5) * 0.5);
+      dummy.scale.set(1.3 + rng() * 1.8, 0.28 + rng() * 0.38, 0.9 + rng() * 1.4);
+      dummy.updateMatrix();
+      shards.setMatrixAt(si++, dummy.matrix);
+    }
+  });
+  root.add(shards);
+
+  // The crack front chasing from behind.
+  const crackGroup = new THREE.Group();
+  crackGroup.position.set(0, 0, ICE_DRIFT.startGap);
+  root.add(crackGroup);
+  const crackWaterMat = new THREE.MeshStandardMaterial({ color: 0x041226, roughness: 0.25, metalness: 0.05, envMapIntensity: 0.2 });
+  const crackWater = new THREE.Mesh(new THREE.PlaneGeometry(190, 1500), crackWaterMat);
+  crackWater.rotation.x = -Math.PI / 2;
+  crackWater.position.set(0, 0.05, 750);
+  crackGroup.add(crackWater);
+  const foam = new THREE.Mesh(
+    new THREE.PlaneGeometry(158, 2.2),
+    basic(0xd8f1ff, { transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+  );
+  foam.rotation.x = -Math.PI / 2;
+  foam.position.set(0, 0.075, 0.4);
+  crackGroup.add(foam);
+  const edgeGeo = new THREE.BoxGeometry(1, 1, 1);
+  const edgeMat = lambert(0xe4f3ff, { roughness: 0.18, emissive: 0x234b6d, emissiveIntensity: 0.4 });
+  const edgeCount = 150;
+  const crackEdge = new THREE.InstancedMesh(edgeGeo, edgeMat, edgeCount);
+  for (let i = 0; i < edgeCount; i++) {
+    const floe = i >= 95;
+    const x = (rng() - 0.5) * 136;
+    const zz = floe ? 1.5 + rng() * 5 : (rng() - 0.5) * 3.0;
+    dummy.position.set(x, floe ? 0.07 : 0.18 + rng() * 0.45, zz);
+    dummy.rotation.set(floe ? (rng() - 0.5) * 0.12 : (rng() - 0.5) * 0.8, rng() * Math.PI, floe ? (rng() - 0.5) * 0.12 : (rng() - 0.5) * 0.8);
+    dummy.scale.set(floe ? 1.4 + rng() * 3.2 : 1.0 + rng() * 2.8, floe ? 0.18 + rng() * 0.22 : 0.35 + rng() * 0.9, floe ? 1.2 + rng() * 2.8 : 0.8 + rng() * 1.8);
+    dummy.updateMatrix();
+    crackEdge.setMatrixAt(i, dummy.matrix);
+  }
+  crackGroup.add(crackEdge);
+  for (let i = -4; i <= 4; i++) {
+    const sp = glowSprite('#a8dcff', 6, 'ice-crack');
+    sp.position.set(i * 15, 1.3, 0.6);
+    crackGroup.add(sp);
+  }
+
+  // Finish gate and North Pole workshop.
+  const finishGate = new THREE.Group();
+  finishGate.position.set(0, 0, -LEN - 1);
+  root.add(finishGate);
+  const redMat = lambert(0xb01824, { roughness: 0.5 });
+  const creamMat = lambert(0xf3ead9, { kind: 'plaster' });
+  const goldMat = lambert(0xf2b632, { kind: 'gold' });
+  const warmMat = basic(0xffdf9e, { toneMapped: false });
+  for (const side of [-1, 1]) {
+    const x = side * (HALF + 4.5);
+    for (let i = 0; i < 7; i++) addCylinder(finishGate, 1.0, 1.0, 3.8, 8, i % 2 ? creamMat : redMat, x, i * 3.8 + 1.9, 0);
+    addSphere(finishGate, 1.6, goldMat, x, 27.4, 0, 1, 1, 1, 8);
+  }
+  addBox(finishGate, (HALF + 4.5) * 2, 2.6, 2.0, redMat, 0, 25.5, 0);
+  addBox(finishGate, (HALF + 4.5) * 2, 0.45, 2.3, creamMat, 0, 24.0, 0);
+  addBox(finishGate, (HALF + 4.5) * 2, 0.45, 2.3, creamMat, 0, 27.0, 0);
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(3.6, 0), basic(0xffd166, { toneMapped: false }));
+  star.position.set(0, 31.5, 0);
+  finishGate.add(star);
+  const gateGlow = glowSprite('#ffe7a0', 45, 'ice-gate');
+  gateGlow.position.set(0, 31.5, -1);
+  finishGate.add(gateGlow);
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(3.5, 10, 170, 12, 1, true),
+    basic(0xffe2a0, { transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+  );
+  beam.position.set(0, 74, -16);
+  finishGate.add(beam);
+  const warmLight = new THREE.PointLight(0xffb05a, 700, 220, 1.5);
+  warmLight.position.set(0, 18, 8);
+  finishGate.add(warmLight);
+
+  const shop = new THREE.Group();
+  shop.position.set(0, 0, -78);
+  finishGate.add(shop);
+  addBox(shop, 46, 17, 22, redMat, 0, 8.5, 0);
+  addBox(shop, 50, 1.2, 26, snowMat, 0, 17.6, 0);
+  addBox(shop, 30, 4.0, 17, redMat, 0, 20.2, 0);
+  addBox(shop, 34, 1.0, 20, snowMat, 0, 22.7, 0);
+  addBox(shop, 12, 2.2, 10, lambert(0x7f1019), 0, 24.3, 0);
+  addBox(shop, 15, 1.0, 12, snowMat, 0, 25.9, 0);
+  addCylinder(shop, 2.2, 2.7, 14, 8, lambert(0x7f1019), -16, 26, -4);
+  addCylinder(shop, 2.8, 2.3, 1.2, 8, snowMat, -16, 33.4, -4);
+  for (const x of [-16, -4]) {
+    for (const y of [8, 13.5]) addBox(shop, 5, 3.4, 0.4, warmMat, x, y, 11.15);
+  }
+  addBox(shop, 10, 10, 0.5, lambert(0x7f1019), 13, 5, 11.2);
+  const shopGlow = glowSprite('#ffdf9e', 55, 'ice-shop');
+  shopGlow.position.set(0, 16, 16);
+  shop.add(shopGlow);
+
+  for (const [x, z, s] of [[-HALF - 12, -LEN - 30, 1.25], [HALF + 13, -LEN - 36, 1.4], [-HALF - 16, -LEN - 95, 1.5], [HALF + 18, -LEN - 90, 1.6], [-HALF - 34, -LEN - 60, 1.5], [HALF + 36, -LEN - 55, 1.45]]) {
+    addIcePine(root, x, z, s, pineMats);
+  }
+  const giftCols = [0xd62828, 0x1f8a4c, 0x2f6fd0, 0xf2c14e, 0xe07a2f];
+  for (let i = 0; i < 10; i++) {
+    const side = i % 2 ? 1 : -1;
+    const w = 2.2 + rng() * 2.2, h = 2.0 + rng() * 2.2;
+    const x = side * (HALF + 7 + rng() * 6), z = -LEN - 12 - rng() * 22;
+    addBox(root, w, h, w, lambert(giftCols[i % giftCols.length], { roughness: 0.5 }), x, h / 2, z, rng());
+    addBox(root, w + 0.12, h + 0.12, 0.35, goldMat, x, h / 2, z, rng());
+  }
+
+  const train = buildIceTrain();
+  root.add(train);
+
+  const snow = createSnowfall({ count: 800, radius: 110, height: 70, size: 0.55, opacity: 0.82, seed: 13 });
+  root.add(snow.points);
+
+  // Drift spray points.
+  const sprayCount = 48;
+  const sprayPos = new Float32Array(sprayCount * 3);
+  const sprayVel = new Float32Array(sprayCount * 3);
+  const sprayLife = new Float32Array(sprayCount);
+  for (let i = 0; i < sprayCount; i++) sprayPos[i * 3 + 1] = -100;
+  const sprayGeo = new THREE.BufferGeometry();
+  sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPos, 3));
+  const sprayMat = new THREE.PointsMaterial({ color: 0xeaf6ff, size: 1.15, transparent: true, opacity: 0.85, depthWrite: false, sizeAttenuation: true });
+  const sprayPts = new THREE.Points(sprayGeo, sprayMat);
+  sprayPts.frustumCulled = false;
+  root.add(sprayPts);
+  let sprayT = 0;
+  let sprayCursor = 0;
+
+  function reset() {
+    crackGroup.position.z = ICE_DRIFT.startGap;
+    train.position.set(0, 0, 0);
+    train.rotation.set(0, 0, 0);
+    auroraGroup.position.set(0, 0, 0);
+    for (let i = 0; i < sprayCount; i++) {
+      sprayLife[i] = 0;
+      sprayPos[i * 3 + 1] = -100;
+    }
+    sprayGeo.attributes.position.needsUpdate = true;
+    sprayT = 0;
+  }
+
+  function tick(t, dt, view = {}) {
+    const x = view.x || 0, z = view.z || 0, yaw = view.yaw || 0;
+    const vx = view.vx || 0, vz = view.vz || 0;
+    const speed = view.speed || Math.hypot(vx, vz);
+    const slip = view.slip || 0;
+    const hb = !!view.handbrake;
+    const sink = view.sink || 0;
+    const bob = Math.sin(t * 9 + z * 0.15) * 0.045 * Math.min(1, speed / 20);
+    train.position.set(x, 0.02 + bob - sink, z);
+    train.rotation.set(clamp((hb ? 0.03 : 0) * Math.min(1, speed / 20), -0.05, 0.05), yaw, clamp(-slip * 0.022 * Math.min(1, speed / 18), -0.26, 0.26), 'YXZ');
+    snow.points.position.set(x, 0, z + 24);
+    snow.update(dt, t);
+    auroraGroup.position.set(x * 0.2, 0, z - 300);
+    for (const m of auroraMats) m.uniforms.uTime.value = t;
+    if (typeof view.crackZ === 'number') crackGroup.position.z = view.crackZ;
+    const pulse = 1 + Math.sin(t * 2.2) * 0.06;
+    gateGlow.scale.setScalar(45 * pulse);
+    star.rotation.y = t * 0.8;
+
+    // Snow spray kicked up while drifting or braking.
+    sprayT -= dt;
+    const emitting = speed > 10 && (hb || Math.abs(slip) > 5.5);
+    if (emitting && sprayT <= 0) {
+      sprayT = 0.02;
+      const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      const bx = Math.sin(yaw), bz = Math.cos(yaw);
+      for (let k = 0; k < 2; k++) {
+        let idx = -1;
+        for (let i = 0; i < sprayCount; i++) if (sprayLife[i] <= 0) { idx = i; break; }
+        if (idx < 0) { sprayCursor = (sprayCursor + 1) % sprayCount; idx = sprayCursor; }
+        const sideSign = k === 0 ? -1 : 1;
+        sprayPos[idx * 3] = x + bx * 7.8 + rx * sideSign * 1.8 + (Math.random() - 0.5) * 0.7;
+        sprayPos[idx * 3 + 1] = 0.25 + Math.random() * 0.3;
+        sprayPos[idx * 3 + 2] = z + bz * 7.8 + rz * sideSign * 1.8 + (Math.random() - 0.5) * 0.7;
+        sprayVel[idx * 3] = -vx * 0.12 + rx * sideSign * (2 + Math.random() * 3) + (Math.random() - 0.5) * 2.5;
+        sprayVel[idx * 3 + 1] = 2.5 + Math.random() * 4.5;
+        sprayVel[idx * 3 + 2] = -vz * 0.12 + rz * sideSign * (2 + Math.random() * 3) + (Math.random() - 0.5) * 2.5;
+        sprayLife[idx] = 0.4 + Math.random() * 0.35;
+      }
+    }
+    for (let i = 0; i < sprayCount; i++) {
+      if (sprayLife[i] > 0) {
+        sprayLife[i] -= dt;
+        sprayPos[i * 3] += sprayVel[i * 3] * dt;
+        sprayPos[i * 3 + 1] += sprayVel[i * 3 + 1] * dt;
+        sprayPos[i * 3 + 2] += sprayVel[i * 3 + 2] * dt;
+        sprayVel[i * 3 + 1] -= 9 * dt;
+        if (sprayLife[i] <= 0) sprayPos[i * 3 + 1] = -100;
+      }
+    }
+    sprayGeo.attributes.position.needsUpdate = true;
+  }
+
+  return { root, train, holes, gates, crack: crackGroup, finishGate, reset, tick };
 }
 
 // ---------------------------------------------------------------------------

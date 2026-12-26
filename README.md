@@ -22,6 +22,7 @@ Desktop browsers with a mouse and keyboard are the primary target. Touch control
 - **Fail states:** The city fails if all reindeer are lost, sleigh health reaches zero, or the sleigh touches the ground, a building, or tunnel geometry. The HUD shows no timer, score, or minimap during flight.
 - **Tel Aviv finale:** Three Iron Dome batteries fire homing interceptors. A solid riveted iron dome covers the second island while any battery is live. Transforming all three ends the shimmer with an aurora and snowfall, turns that dome into an open iron cage over the island, and opens a tunnel. The tunnel is still the only way to the second island. Flying through the tunnel reveals the final district and its last wave. Winning starts a five-second victory flight and completes the campaign.
 - **Title secret:** On the title screen, enter the Konami code (up, up, down, down, left, right, left, right, B, A). The first full code unlocks all levels. A second full code on the title screen starts the Bifrost straight to Tel Aviv. The landing turns the three Iron Dome batteries, opens the tunnel, and places the sleigh 80 m before the tunnel gate facing it. Carol of the Bells is guaranteed for the Bifrost and Tel Aviv music on this route.
+- **Ice drift bonus (Konami):** A hidden North Pole train minigame sits between stages. It is only accessible after entering the Konami code with the last two inputs swapped for dev testing: up, up, down, down, left, right, left, right, A, B. That swapped code starts the run at once and unlocks it for later stage changes. The standard B, A code still unlocks levels and starts the Tel Aviv secret. The train races to the North Pole carrying gifts and elves as reinforcements for Santa. Steer with A and D or the arrow keys, and hold Space or Shift for the handbrake to drift hard. Dodge open-water holes in the ice, and keep moving: a jagged crack chases behind and catches the train if it slows too much, stops, or goes backward. Reaching the North Pole gate shows "Reinforcements delivered" and continues to the next stage.
 
 ## Controls
 
@@ -36,6 +37,8 @@ Desktop browsers with a mouse and keyboard are the primary target. Touch control
 | V | Toggle Reins view / Aim view |
 | H | Toggle Rudolph's light |
 | Esc or P | Pause |
+| A / D or left / right arrows (ice drift) | Steer the train |
+| Space or Shift (ice drift) | Handbrake drift |
 | Tab / Enter / arrows | Menu and settings navigation |
 
 ## Run locally
@@ -81,7 +84,7 @@ src/
   main.js                      Entry point
   config.js                    Cities, enemies, weapons, scoring, radio copy
   game.js                      Flight, combat, AI, waves, tunnel, campaign, save, debug hooks
-  world.js                     North Pole, Bifrost, city builders, tunnel, snowfall
+  world.js                     North Pole, Bifrost, ice drift, city builders, tunnel, snowfall
   models.js                    Procedural models, flags, pickups, snow globes, PBR helpers
   render.js                    HDRI environment, PBR texture maps, post-processing pipeline
   audio.js                     Synthesized carol music (weighted random picks), effects, radio voice

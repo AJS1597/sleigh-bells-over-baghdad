@@ -1068,6 +1068,123 @@ body.touch #radio-line {
 }
 
 /* --------------------------------------------------------------------------
+   North Pole ice drift HUD
+   -------------------------------------------------------------------------- */
+
+#ice-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  color: var(--ink);
+  font-family: var(--font);
+}
+
+.ice-top {
+  position: absolute;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(420px, 64vw);
+  background: var(--panel-soft);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: 12px;
+  padding: 10px 14px 12px;
+}
+
+.ice-goal {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.ice-track {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.ice-track-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #5fd68a, #ffe2a0);
+  transition: width 80ms linear;
+}
+
+.ice-track-marker {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--gold);
+  border: 2px solid #14121c;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 8px rgba(255, 209, 102, 0.8);
+  transition: left 80ms linear;
+}
+
+#ice-hud.danger .ice-track {
+  box-shadow: 0 0 0 1px rgba(255, 90, 79, 0.5);
+}
+
+.ice-warning {
+  position: absolute;
+  top: 98px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(130, 24, 24, 0.82);
+  border: 1px solid rgba(255, 200, 87, 0.65);
+  color: #fff7e6;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ice-bottom {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--panel-soft);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.ice-speed {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.ice-speed span:first-child {
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.screen-ice .panel {
+  max-width: 460px;
+}
+
+/* --------------------------------------------------------------------------
    Responsive and reduced motion
    -------------------------------------------------------------------------- */
 

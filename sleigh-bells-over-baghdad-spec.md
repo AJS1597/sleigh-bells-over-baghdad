@@ -73,8 +73,8 @@ Visual target for now: bright, uplifting, stylized low-poly placeholder art that
 6. **City play.** Open district, objectives in the HUD, radio callouts, pause on Esc.
 7. **Pause.** Primary "Resume". Rows: "Restart [city]" and "Quit to title". Settings are not nested here.
 8. **Win.** On the final delivery or transformation, remaining hostile fire stops, a short victory sting plays, and the result screen opens.
-   - Baghdad result primary: "Continue to Fallujah" (opens the Fallujah brief).
-   - Fallujah result primary: "Continue to Tel Aviv" (opens the Tel Aviv brief).
+   - Baghdad result primary: "Continue to Fallujah" (opens the hidden North Pole ice drift first if it is unlocked, then the Fallujah brief).
+   - Fallujah result primary: "Continue to Tel Aviv" (same ice drift gate, then the Tel Aviv brief).
    - Tel Aviv: a five-second victory flight comes first, then the result screen with "Campaign complete." and primary "Back to title".
    - Every result screen also has a quiet "Back to title" row.
 9. **Fail.** "Sleigh down" screen with one reason line. Primary: "Retry [city]" (starts the city directly from the air, skipping launch and Bifrost). Quiet row: "Quit to title".
@@ -88,6 +88,17 @@ Visual target for now: bright, uplifting, stylized low-poly placeholder art that
 - Replaying any unlocked city can improve its best score and stars. It does not remove unlocks.
 - "Fly to Baghdad" / "Play from Baghdad" starts a fresh campaign run but keeps best scores and unlocked cities.
 - If a level is replayed and lost, progress is unchanged.
+
+### Hidden ice drift run (Konami bonus)
+
+- A short train-drift minigame sits between stages, but only after the player enters the swapped Konami code on the title screen: up, up, down, down, left, right, left, right, A, B. The swapped B and A inputs are a temporary dev-testing variant. The standard B, A code keeps its existing behavior (first code unlocks levels, second code starts the secret Tel Aviv route).
+- Entering the swapped code starts the run at once so it can be tested from the title. It also unlocks the run before later stage transitions.
+- Premise: the train races to the North Pole to carry reinforcements to Santa while he holds the line spreading Christmas cheer. The cars carry wrapped gifts and elves.
+- Play: the train accelerates toward the North Pole along a frozen channel. A and D or left and right arrows steer. Space or Shift holds the handbrake; with the handbrake the train turns harder and slides, letting the player drift around open water.
+- Hazards: dark open-water holes and leads across the ice. Any part of the train touching open water fails the run. A jagged broken-ice front chases from behind. If the train slows below the chase pace, stops, or moves backward, the crack closes the gap and fails the run.
+- Win: reaching the lit North Pole gate wins the run. No enemies or flight stats are affected.
+- Screens: "North Pole run" intro with primary "Start run" and quiet "Skip to [next city]"; "The ice gave way" fail with primary "Retry run" and quiet "Skip to [next city]"; "Reinforcements delivered" win with primary "Continue to [next city]" and quiet "Back to title".
+- Flow: when unlocked, continuing from a city result screen plays the ice run before that city's mission brief. No other menu path inserts it.
 
 ## 4. Controls
 
@@ -105,6 +116,8 @@ Visual target for now: bright, uplifting, stylized low-poly placeholder art that
 | V | Switch between Reins view and Aim view |
 | Esc | Release pointer lock and pause |
 | P | Pause (same as Esc) |
+| A / D or left / right arrows (ice drift) | Steer the train |
+| Space or Shift (ice drift) | Hold the handbrake to drift |
 
 - Pointer lock starts when the player chooses a fly or resume action. If lock is lost during play, the game pauses.
 - If pointer lock is refused, show a "Click to steer" prompt with primary "Resume". If pointer lock is unavailable in the browser, fall back to click-and-drag steering with the visible cursor.
@@ -491,6 +504,7 @@ Every looping cue picks its carol at random: 40% Carol of the Bells, 20% Jingle 
 | Tel Aviv, dome phase | Tense, faster Carol of the Bells ostinato, low brass-like synth, ticking pulse, and sparse Jingle Bells motif. |
 | Tel Aviv, tunnel | Faster percussive pulse and rising arpeggios. Music ducks slightly for radio and tunnel warnings are readable from sound. |
 | Tel Aviv, after the dome falls | Lift into a bright Joy to the World and Jingle Bells medley while the city quiets. |
+| North Pole ice drift | Fast plucked carol with a driving drum pulse, bells, and bass. Plays during the hidden train run between stages. |
 | Victory flight | Full Jingle Bells with bells, chimes, and snow sparkle, about five seconds, then resolves into the result screen. |
 | Result | Short bright carol cadence, matching the city. |
 | Fail | Short descending carol phrase, then quiet. |
@@ -514,6 +528,7 @@ Every looping cue picks its carol at random: 40% Carol of the Bells, 20% Jingle 
 - Ring pass: ascending chime plus wrapping-paper crinkle and a soft thump on the roof.
 - Pickup: bright snowflake chime.
 - Crash: short thud, glass tinkle, then silence before the fail sting. No prolonged crash.
+- Ice drift: cracking-ice warning while the chase front is close, snow-spray hiss while drifting, a low ice-breaking sound on a fall, and a bright chime run on reaching the North Pole.
 - UI: quiet hover tick and click confirmation. No sound loops on menus beyond the title music.
 
 ### Elf Dispatch Radio
@@ -710,6 +725,7 @@ Touch HUD (coarse-pointer devices only):
 - Quiet menu rows below, each a full-width clickable row with a visible right-aligned cue before hover: "Cities" (only after the first win) and "Settings".
 - No controls wall, no credits scroll, no social links. Controls are shown in the mission brief and pause screen only where needed.
 - Secret: entering the full Konami code (up, up, down, down, left, right, left, right, B, A) on the title screen the first time unlocks all levels and saves them. Entering a second full code on the title screen starts the Bifrost directly to Tel Aviv, skipping the menu, with Carol of the Bells forced for the Bifrost and Tel Aviv music. On landing, the three Iron Dome batteries transform, the tunnel opens, and the sleigh starts 80 m before the tunnel gate, facing it.
+- Dev secret: the same code with B and A swapped (up, up, down, down, left, right, left, right, A, B) starts the hidden North Pole ice drift run at once and unlocks it for later stage changes. The swap is temporary for dev testing; the standard code keeps its normal behavior.
 
 **Cities**
 
@@ -895,6 +911,14 @@ A build is complete when all of the following are true in a desktop browser:
 - The tunnel is flyable both ways, has a wide entry, gentle bends, and a tight exit doorway. Any contact fails the city with "Crashed in the tunnel."
 - Exiting the tunnel into the final district spawns Wave 3. The final district holds 6 houses. All 16 houses are required for the win; threats and Wave 3 are optional.
 - Winning Tel Aviv starts the five-second victory flight with snow, glowing snow globes, flying reindeer, bells, and no HUD, then opens the result screen.
+
+**Hidden ice drift run**
+
+- The ice drift run never appears without the Konami code. The standard B, A code keeps its existing unlock and secret Tel Aviv behavior. The swapped A, B code starts the ice drift run directly from the title.
+- The run appears between stages after a city result screen's Continue action only while unlocked; skipping or finishing it opens the next city's brief.
+- A and D or the arrow keys steer; Space or Shift holds the handbrake and produces a visible drift. The train cannot leave the ice channel.
+- Open-water holes fail the run when any part of the train touches them. A crack front chases from behind; slowing to a stop or moving backward lets the front catch and fail the run.
+- Reaching the North Pole gate shows "Reinforcements delivered" and continues to the next city. The minigame does not change enemies, flight tuning, or saved city progress.
 
 **Audio and radio**
 

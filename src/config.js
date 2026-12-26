@@ -449,4 +449,28 @@ export const SLEIGHDAR = {
   sweepRate: 2.1,
 };
 
+// Hidden North Pole ice-drift run between stages (Konami bonus).
+// The train heads toward -Z. A moving crack front chases from +Z.
+export const ICE_DRIFT = {
+  length: 1200,
+  halfWidth: 25,
+  startSpeed: 28,
+  maxSpeed: 46,
+  accel: 15,
+  drag: 0.38,
+  handbrakeDrag: 2.2,
+  steerRate: 0.82,
+  handbrakeSteer: 1.78,
+  grip: 8.6,
+  handbrakeGrip: 1.25,
+  startGap: 34,
+  crackBase: 17,
+  crackRamp: 6,
+  slowSpeed: 21,
+  crackCatch: 1.2,
+  gapWarn: 14,
+  trainHalf: 11,
+  trainRadius: 1.9,
+};
+
 export const SETTINGS_DEFAULTS = { volume: 70, sensitivity: 1.0, invertY: false };

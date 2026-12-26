@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import {
   CITIES, CITY_ORDER, FLIGHT, WEAPONS, REINDEER, TOTAL_SPEED_WEIGHT, TOTAL_STEER_WEIGHT,
-  ENEMIES, DOGFIGHT, HOMING, SCORING, RADIO, SETTINGS_DEFAULTS,
+  ENEMIES, DOGFIGHT, HOMING, SCORING, RADIO, SETTINGS_DEFAULTS, ICE_DRIFT,
 } from './config.js';
 import { UI } from './ui.js';
 import { AudioEngine } from './audio.js';
 import {
-  buildNorthPole, buildBifrost, buildCity, disposeScene, CITY_LAYOUTS,
+  buildNorthPole, buildBifrost, buildCity, buildIceDrift, disposeScene, CITY_LAYOUTS,
 } from './world.js';
 import { RenderPipeline } from './render.js';
 import * as Models from './models.js';
@@ -28,6 +28,10 @@ const LOCK_Y = { fighter: 0, rpg: 2.7, mortar: 2.7, drone: 0, aa: 3.3, missile: 
 const HIT_RADIUS = { fighter: 5.6, rpg: 5.0, mortar: 5.0, drone: 3.0, aa: 6.0, missile: 6.0, battery: 8.6 };
 const CONF_COLORS = [0xff5a4f, 0x58d68d, 0xffd166, 0x5dade2, 0xff8fb1, 0xffffff];
 const CHEER_COLORS = [0xffd166, 0xff5a4f, 0x58d68d, 0x5dade2, 0xffffff, 0xff8fb1];
+const KONAMI_BASE = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight'];
+const KONAMI_SEQ = [...KONAMI_BASE, 'KeyB', 'KeyA'];
+// Dev/testing variant: B and A are swapped at the end, so the ice drift run can be triggered on its own.
+const KONAMI_SWAP_SEQ = [...KONAMI_BASE, 'KeyA', 'KeyB'];
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -239,7 +243,11 @@ export class Game {
     this.secretCarol = false;
     this.secretTunnel = false;
     this.konamiStep = 0;
+    this.konamiSwapStep = 0;
     this.konamiUnlocked = false;
+    this.iceUnlocked = false;
+    this.iceNextCity = null;
+    this.ice = null;
     this.entryCityId = null;
     this.briefReturn = 'title';
     this.briefCityId = null;
@@ -349,6 +357,13 @@ export class Game {
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Tab') return;
       if (!e.repeat) this.trackKonami(e.code);
+      if (this.state === 'ice' && this.ice && this.ice.phase === 'running' && !this.ui.currentScreen) {
+        if (e.code === 'KeyA' || e.code === 'KeyD' || e.code === 'ArrowLeft' || e.code === 'ArrowRight' || e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+          if (e.code === 'Space' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') e.preventDefault();
+          this.keys.add(e.code);
+          return;
+        }
+      }
       if (this.state === 'playing' && !this.ui.currentScreen) {
         if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.fireRocketAction(); return; }
         if (e.code === 'ControlLeft' || e.code === 'ControlRight') { e.preventDefault(); if (!e.repeat) this.useFlareDust(); return; }
@@ -407,18 +422,26 @@ export class Game {
     window.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
   }
 
-  trackKonami(code) {
-    const seq = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'KeyB', 'KeyA'];
-    if (this.state !== 'title' || this.ui.currentScreen !== 'title') { this.konamiStep = 0; return; }
-    if (code === seq[this.konamiStep]) {
-      this.konamiStep += 1;
-      if (this.konamiStep === seq.length) {
-        this.konamiStep = 0;
-        this.onKonamiComplete();
+  trackKonamiCode(code, seq, prop, onComplete) {
+    if (code === seq[this[prop]]) {
+      this[prop] += 1;
+      if (this[prop] === seq.length) {
+        this[prop] = 0;
+        onComplete();
       }
       return;
     }
-    this.konamiStep = code === seq[0] ? 1 : 0;
+    this[prop] = code === seq[0] ? 1 : 0;
+  }
+
+  trackKonami(code) {
+    if (this.state !== 'title' || this.ui.currentScreen !== 'title') {
+      this.konamiStep = 0;
+      this.konamiSwapStep = 0;
+      return;
+    }
+    this.trackKonamiCode(code, KONAMI_SEQ, 'konamiStep', () => this.onKonamiComplete());
+    this.trackKonamiCode(code, KONAMI_SWAP_SEQ, 'konamiSwapStep', () => this.onKonamiSwapComplete());
   }
 
   onKonamiComplete() {
@@ -430,6 +453,13 @@ export class Game {
       return;
     }
     this.startSecretIsrael();
+  }
+
+  onKonamiSwapComplete() {
+    if (this.state !== 'title' || this.transitioning) return;
+    this.iceUnlocked = true;
+    const nextCity = this.nextCityId() || 'baghdad';
+    this.startIceMinigame({ nextCity, from: 'title' });
   }
 
   async startSecretIsrael() {
@@ -644,7 +674,8 @@ export class Game {
     switch (action) {
       case 'play-next': {
         const next = this.nextCityId() || 'baghdad';
-        this.startBrief(next, 'title');
+        if (this.iceUnlocked && this.hasAnyWin()) this.startIceMinigame({ nextCity: next, from: 'title' });
+        else this.startBrief(next, 'title');
         break;
       }
       case 'play-baghdad': {
@@ -659,9 +690,18 @@ export class Game {
       }
       case 'continue-next': {
         const next = dataset.city || this.nextCityId();
-        if (next) this.startBrief(next, 'title');
+        if (!next) break;
+        if (this.iceUnlocked) this.startIceMinigame({ nextCity: next, from: 'interstage' });
+        else this.startBrief(next, 'title');
         break;
       }
+      case 'ice-start':
+      case 'ice-retry':
+        this.beginIceRun();
+        break;
+      case 'ice-continue':
+        this.continueFromIce();
+        break;
       case 'open-cities':
         this.openCities();
         break;
@@ -732,6 +772,10 @@ export class Game {
     }
     if (screen === 'pause') {
       this.resume();
+      return true;
+    }
+    if (screen === 'ice-intro' || screen === 'ice-fail' || screen === 'ice-result') {
+      this.returnToTitleMenu();
       return true;
     }
     return false;
@@ -894,6 +938,292 @@ export class Game {
     this.beginPlayState();
   }
 
+  // ---------------------------------------------------------------------------
+  // North Pole ice drift (hidden Konami bonus between stages)
+  // ---------------------------------------------------------------------------
+
+  async startIceMinigame({ nextCity = null, from = 'interstage' } = {}) {
+    if (this.transitioning) return;
+    this.transitioning = true;
+    this.state = 'transition';
+    this.exitLock();
+    this.lockRequired = false;
+    this.ui.hideMenus();
+    this.ui.showHUD(false);
+    this.ui.showIceHud(false);
+    document.body.classList.remove('playing');
+    this.audio.setPaused(false);
+    this.audio.setMissileProximity(0);
+    this.ensureAudio();
+    await this.ui.fadeTo(1, 160);
+    this.clearGameplay();
+    this.clearScene();
+    this.iceNextCity = (nextCity && CITIES[nextCity]) ? nextCity : (this.nextCityId() || 'baghdad');
+    this.setupIceDrift(from);
+    await this.ui.fadeTo(0, 220);
+    this.transitioning = false;
+  }
+
+  setupIceDrift(from = 'interstage') {
+    const world = buildIceDrift(this.scene, this.renderer);
+    this.root = world.root;
+    this.northPole = null;
+    this.bifrost = null;
+    this.rig = null;
+    this.cityWorld = null;
+    this.city = null;
+    this.cityId = null;
+    this.setCameraFov(64);
+    this.ice = {
+      world, phase: 'intro', from,
+      x: 0, z: 0, yaw: 0, vx: 0, vz: -ICE_DRIFT.startSpeed,
+      steer: 0, handbrake: false, speed: ICE_DRIFT.startSpeed, slip: 0,
+      crackZ: ICE_DRIFT.startGap, gap: ICE_DRIFT.startGap, time: 0,
+      accumulator: 0, introT: 0, failT: 0, finishT: 0, warnCooldown: 0,
+      camX: 0, camZ: 27, reason: null,
+    };
+    this.resetIceRun();
+    this.ice.phase = 'intro';
+    this.state = 'ice';
+    this.applyIceCamera(0);
+    this.audio.playMusic('iceDrift');
+    this.ui.showIceIntro({
+      nextCity: this.iceNextCity,
+      nextName: CITIES[this.iceNextCity] ? CITIES[this.iceNextCity].name : null,
+    });
+  }
+
+  resetIceRun() {
+    const ice = this.ice;
+    if (!ice) return;
+    ice.x = 0;
+    ice.z = 0;
+    ice.yaw = 0;
+    ice.vx = 0;
+    ice.vz = -ICE_DRIFT.startSpeed;
+    ice.steer = 0;
+    ice.handbrake = false;
+    ice.speed = ICE_DRIFT.startSpeed;
+    ice.slip = 0;
+    ice.crackZ = ICE_DRIFT.startGap;
+    ice.gap = ICE_DRIFT.startGap;
+    ice.time = 0;
+    ice.accumulator = 0;
+    ice.introT = 0;
+    ice.failT = 0;
+    ice.finishT = 0;
+    ice.warnCooldown = 0;
+    ice.camX = 0;
+    ice.camZ = 27;
+    ice.reason = null;
+    if (ice.world) ice.world.reset();
+  }
+
+  beginIceRun() {
+    if (!this.ice || this.transitioning) return;
+    this.ensureAudio();
+    this.ui.hideMenus();
+    this.audio.setPaused(false);
+    this.audio.playMusic('iceDrift');
+    this.resetIceRun();
+    this.ice.phase = 'running';
+    this.keys.clear();
+    document.body.classList.add('playing');
+    this.ui.showIceHud(true);
+    this.ui.updateIceHud({ progress: 0, speed: this.ice.speed, danger: false });
+  }
+
+  continueFromIce() {
+    if (this.transitioning) return;
+    this.exitLock();
+    this.lockRequired = false;
+    this.ui.hideMenus();
+    this.ui.showIceHud(false);
+    document.body.classList.remove('playing');
+    const next = this.iceNextCity && CITIES[this.iceNextCity] ? this.iceNextCity : (this.nextCityId() || 'baghdad');
+    this.startBrief(next, 'title');
+  }
+
+  stepIce(dt) {
+    const ice = this.ice;
+    if (!ice || ice.phase !== 'running') return;
+    const C = ICE_DRIFT;
+    const keys = this.keys;
+    const rawSteer = ((keys.has('KeyD') || keys.has('ArrowRight')) ? 1 : 0) - ((keys.has('KeyA') || keys.has('ArrowLeft')) ? 1 : 0);
+    const hb = keys.has('Space') || keys.has('ShiftLeft') || keys.has('ShiftRight');
+    ice.steer = damp(ice.steer, rawSteer, 14, dt);
+    ice.handbrake = hb;
+    const steer = clamp(ice.steer, -1, 1);
+    const speedBefore = -ice.vz;
+    ice.yaw -= steer * (hb ? C.handbrakeSteer : C.steerRate) * dt * clamp(0.35 + Math.max(0, speedBefore) / 18, 0.35, 1);
+    ice.yaw = wrapAngle(ice.yaw);
+    const fx = -Math.sin(ice.yaw), fz = -Math.cos(ice.yaw);
+    const rx = Math.cos(ice.yaw), rz = -Math.sin(ice.yaw);
+    let vf = ice.vx * fx + ice.vz * fz;
+    let vr = ice.vx * rx + ice.vz * rz;
+    vf += C.accel * (hb ? 0.35 : 1) * dt;
+    vf *= Math.exp(-(hb ? C.handbrakeDrag : C.drag) * dt);
+    if (vf > C.maxSpeed) vf = C.maxSpeed;
+    vr *= Math.exp(-(hb ? C.handbrakeGrip : C.grip) * dt);
+    ice.vx = fx * vf + rx * vr;
+    ice.vz = fz * vf + rz * vr;
+    const lim = C.halfWidth - 1.6;
+    if (ice.x > lim) { ice.x = lim; if (ice.vx > 0) ice.vx = -ice.vx * 0.25; }
+    if (ice.x < -lim) { ice.x = -lim; if (ice.vx < 0) ice.vx = -ice.vx * 0.25; }
+    ice.x += ice.vx * dt;
+    ice.z += ice.vz * dt;
+    ice.speed = Math.hypot(ice.vx, ice.vz);
+    ice.slip = vr;
+    ice.time += dt;
+
+    const pts = [-C.trainHalf, -C.trainHalf / 2, 0, C.trainHalf / 2, C.trainHalf];
+    for (const h of ice.world.holes) {
+      if (Math.abs(h.z - ice.z) > C.trainHalf + 12) continue;
+      const rr = h.r + C.trainRadius;
+      for (const p of pts) {
+        const wx = ice.x - fx * p;
+        const wz = ice.z - fz * p;
+        const dx = wx - h.x, dz = wz - h.z;
+        if (dx * dx + dz * dz < rr * rr) {
+          this.failIce('The train fell through the ice.');
+          return;
+        }
+      }
+    }
+
+    const progress = clamp(-ice.z / C.length, 0, 1);
+    const ps = -ice.vz;
+    let crackSpeed = C.crackBase + progress * C.crackRamp + (ps < C.slowSpeed ? (C.slowSpeed - ps) * C.crackCatch : 0);
+    if (ps < 0) crackSpeed += (-ps) * 0.5 + 8;
+    ice.crackZ -= crackSpeed * dt;
+    ice.gap = ice.crackZ - ice.z;
+    if (ice.gap <= 0) {
+      this.failIce('The ice broke away behind the train.');
+      return;
+    }
+    if (ice.z <= -C.length) {
+      this.winIce();
+      return;
+    }
+    ice.warnCooldown = Math.max(0, ice.warnCooldown - dt);
+    if (ice.gap < C.gapWarn && ice.warnCooldown <= 0) {
+      ice.warnCooldown = 0.55;
+      this.audio.iceCrack();
+    }
+  }
+
+  failIce(reason) {
+    const ice = this.ice;
+    if (!ice || ice.phase !== 'running') return;
+    ice.phase = 'failed';
+    ice.reason = reason;
+    ice.failT = 0;
+    this.keys.clear();
+    document.body.classList.remove('playing');
+    this.ui.showIceHud(false);
+    this.audio.crash();
+    this.audio.iceCrack();
+    this.audio.playMusic('fail');
+    const nextCity = this.iceNextCity;
+    this.ui.showIceFail({
+      reason,
+      nextCity,
+      nextName: CITIES[nextCity] ? CITIES[nextCity].name : null,
+    });
+  }
+
+  winIce() {
+    const ice = this.ice;
+    if (!ice || ice.phase !== 'running') return;
+    ice.phase = 'won';
+    ice.finishT = 0;
+    this.keys.clear();
+    document.body.classList.remove('playing');
+    this.ui.showIceHud(false);
+    this.audio.iceWin();
+    this.audio.playMusic('victory');
+    const nextCity = this.iceNextCity;
+    this.ui.showIceResult({
+      nextCity,
+      nextName: CITIES[nextCity] ? CITIES[nextCity].name : null,
+      time: ice.time,
+    });
+  }
+
+  updateIce(dt) {
+    const ice = this.ice;
+    if (!ice) return;
+    const C = ICE_DRIFT;
+    if (ice.phase === 'running') {
+      ice.accumulator += dt;
+      let steps = 0;
+      while (ice.accumulator >= FIXED && steps < 4 && ice.phase === 'running') {
+        this.stepIce(FIXED);
+        ice.accumulator -= FIXED;
+        steps++;
+      }
+      if (ice.accumulator > FIXED * 2) ice.accumulator = 0;
+      if (ice.phase === 'running') {
+        this.ui.updateIceHud({
+          progress: clamp(-ice.z / C.length, 0, 1),
+          speed: ice.speed,
+          danger: ice.gap < C.gapWarn,
+        });
+      }
+    } else if (ice.phase === 'failed') {
+      ice.failT += dt;
+    } else if (ice.phase === 'won') {
+      ice.finishT += dt;
+    } else {
+      ice.introT += dt;
+    }
+    const live = ice.phase === 'running' || ice.phase === 'won' || ice.phase === 'failed';
+    ice.world.tick(this.time, dt, {
+      x: ice.x,
+      z: ice.z,
+      yaw: live ? ice.yaw : 0,
+      vx: live ? ice.vx : 0,
+      vz: live ? ice.vz : 0,
+      speed: live ? ice.speed : 0,
+      slip: live ? ice.slip : 0,
+      handbrake: live && ice.handbrake,
+      crackZ: ice.crackZ,
+      sink: ice.phase === 'failed' ? Math.min(7, ice.failT * 7) : 0,
+    });
+    this.applyIceCamera(dt);
+  }
+
+  applyIceCamera(dt) {
+    const ice = this.ice;
+    if (!ice) return;
+    const C = ICE_DRIFT;
+    if (ice.phase === 'intro') {
+      const a = 0.55 + Math.sin(ice.introT * 0.14) * 0.65;
+      this.camera.position.set(Math.sin(a) * 34, 15 + Math.sin(ice.introT * 0.3) * 1.2, Math.cos(a) * 34 + 2);
+      this.camera.lookAt(0, 4.5, -34);
+    } else if (ice.phase === 'running') {
+      const k = dt > 0 ? 1 - Math.exp(-6 * dt) : 1;
+      ice.camX += (ice.x * 0.55 - ice.camX) * k;
+      ice.camZ += (ice.z + 27 - ice.camZ) * k;
+      const danger = clamp(1 - ice.gap / C.gapWarn, 0, 1);
+      const sh = danger * 0.38 + 0.04 * Math.min(1, ice.speed / C.maxSpeed);
+      const ox = (Math.random() - 0.5) * sh * 1.4;
+      const oy = (Math.random() - 0.5) * sh;
+      this.camera.position.set(ice.camX + ox, 12.5 + oy, ice.camZ);
+      this.camera.lookAt(ice.x * 0.85, 3.0, ice.z - 19);
+    } else if (ice.phase === 'won') {
+      const a = 0.7 + ice.finishT * 0.35;
+      const r = 27;
+      this.camera.position.set(ice.x + Math.sin(a) * r, 13 + Math.sin(ice.finishT) * 0.6, ice.z + Math.cos(a) * r);
+      this.camera.lookAt(ice.x, 4, ice.z);
+    } else {
+      const sh = Math.min(0.35, ice.failT * 0.9);
+      this.camera.position.set(ice.camX + (Math.random() - 0.5) * sh, 12.5 + (Math.random() - 0.5) * sh, ice.camZ);
+      this.camera.lookAt(ice.x * 0.85, 1.8, ice.z - 15);
+    }
+    this.camera.updateMatrixWorld(true);
+  }
+
   async startCityDirect(cityId) {
     if (this.transitioning) return;
     if (!CITIES[cityId]) return;
@@ -1019,9 +1349,11 @@ export class Game {
     this.scene.background = new THREE.Color(0x0b1230);
     this.northPole = null;
     this.bifrost = null;
+    this.ice = null;
     this.root = null;
     this.sceneDirty = true;
     this.pipeline.resetHistory();
+    if (this.ui) this.ui.showIceHud(false);
   }
 
   clearGameplay() {
@@ -1069,6 +1401,7 @@ export class Game {
       this.ui.setLeadPip(null);
       this.ui.setMissileArc(null);
       this.ui.setTurnBack(false);
+      this.ui.showIceHud(false);
     }
   }
 
@@ -3709,6 +4042,8 @@ export class Game {
       this.updateBifrost(dt);
       this.updateParticles(dt);
       this.updateFlashes(dt);
+    } else if (st === 'ice') {
+      this.updateIce(dt);
     } else if (st === 'victory') {
       this.updateVictory(dt);
     } else if (st === 'title' || st === 'brief') {
@@ -3717,12 +4052,14 @@ export class Game {
       this.updateAmbientResult(dt);
     }
     this.ui.tick(dt);
-    const active = this.state === 'playing' || this.state === 'launch' || this.state === 'bifrost';
+    const iceRunning = this.state === 'ice' && this.ice && this.ice.phase === 'running';
+    const active = this.state === 'playing' || this.state === 'launch' || this.state === 'bifrost' || iceRunning;
     let flight01 = 0;
     if (this.state === 'playing' && this.player) {
       flight01 = clamp((this.player.speed - FLIGHT.minSpeed) / (FLIGHT.maxSpeed - FLIGHT.minSpeed), 0, 1);
     } else if (this.state === 'launch') flight01 = 0.7;
     else if (this.state === 'bifrost') flight01 = 0.5;
+    else if (iceRunning) flight01 = clamp(this.ice.speed / ICE_DRIFT.maxSpeed, 0, 1);
     this.audio.update(dt, { active, flight01 });
     const st2 = this.state;
     const sceneExtent = this.scene.userData.shadowExtent || 115;
@@ -3803,7 +4140,64 @@ export class Game {
       skipIntro(cityId) {
         if (g.state === 'launch' || g.state === 'bifrost') { g.entryCityId = cityId || g.entryCityId || 'baghdad'; }
       },
+      startIceDrift(opts = {}) {
+        g.debugMode = true;
+        g.lockRequired = false;
+        g.exitLock();
+        g.transitioning = false;
+        g.ui.fadeEl.classList.remove('visible');
+        g.ui.fadeEl.style.pointerEvents = 'none';
+        g.ui.hideMenus();
+        g.ui.showHUD(false);
+        g.ui.showIceHud(false);
+        document.body.classList.remove('playing');
+        g.audio.setPaused(false);
+        g.audio.setMissileProximity(0);
+        g.audio.init();
+        g.clearGameplay();
+        g.clearScene();
+        g.iceUnlocked = true;
+        g.iceNextCity = opts.nextCity || g.nextCityId() || 'baghdad';
+        g.setupIceDrift('debug');
+        if (opts.autoStart) g.beginIceRun();
+        return g.debugIceState();
+      },
+      beginIceRun() { g.beginIceRun(); return g.debugIceState(); },
+      advanceIce(seconds = 1) {
+        let remaining = Math.max(0, Math.min(120, seconds));
+        while (remaining > 1e-6 && g.ice && g.ice.phase === 'running') {
+          const step = Math.min(FIXED, remaining);
+          g.stepIce(step);
+          remaining -= step;
+        }
+        if (g.ice) g.updateIce(0);
+        return g.debugIceState();
+      },
+      iceState() { return g.debugIceState(); },
     });
+  }
+
+  debugIceState() {
+    const ice = this.ice;
+    if (!ice) return null;
+    return {
+      state: this.state,
+      phase: ice.phase,
+      x: ice.x,
+      z: ice.z,
+      yaw: ice.yaw,
+      vx: ice.vx,
+      vz: ice.vz,
+      speed: ice.speed,
+      progress: clamp(-ice.z / ICE_DRIFT.length, 0, 1),
+      gap: ice.gap,
+      crackZ: ice.crackZ,
+      time: ice.time,
+      reason: ice.reason,
+      nextCity: this.iceNextCity,
+      holes: ice.world ? ice.world.holes.length : 0,
+      unlocked: this.iceUnlocked,
+    };
   }
 
   debugStart(cityId = 'baghdad', opts = {}) {
@@ -4045,6 +4439,7 @@ export class Game {
       screenText: this.ui.uiRoot ? this.ui.uiRoot.innerText : '',
       camera: { x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z, fov: this.camera.fov },
       tunnelData: tunnel ? { open: tunnel.open, entered: tunnel.entered, exited: tunnel.exited } : null,
+      ice: this.ice ? this.debugIceState() : null,
       result: this.resultData ? {
         score: this.resultData.result.score, stars: this.resultData.result.stars, time: this.resultData.result.time,
         breakdown: this.resultData.result.breakdown, prevBest: this.resultData.prevBest,

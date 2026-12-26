@@ -153,6 +153,7 @@ const ARRANGEMENTS = {
   telAvivDome: { bpm: 136, style: 'brass', drums: 'driving', pad: true, bassPattern: 'eighths', bells: true, gain: 0.78, carol: 'weighted' },
   tunnel: { bpm: 144, style: 'arp', drums: 'driving', pad: false, bassPattern: 'eighths', bells: false, gain: 0.8, carol: 'weighted' },
   telAvivLift: { bpm: 108, style: 'bell', drums: 'light', pad: true, bassPattern: 'quarters', bells: true, gain: 0.85, carol: 'weighted' },
+  iceDrift: { bpm: 126, style: 'pluck', drums: 'driving', pad: true, bassPattern: 'eighths', bells: true, gain: 0.82, carol: 'weighted' },
   victory: { bpm: 128, style: 'brass', drums: 'medium', pad: true, bassPattern: 'eighths', bells: true, gain: 0.9, carol: 'weighted' },
   result: { bpm: 100, style: 'bell', drums: 'none', pad: true, bassPattern: 'half', bells: true, gain: 0.8, carol: 'last', barsLimit: 4 },
   fail: { bpm: 84, bars: 3, chords: ['C', 'G', 'C'], lead: FAIL_LEAD, style: 'brass', drums: 'none', pad: true, bassPattern: 'half', bells: false, gain: 0.8, once: true },
@@ -808,6 +809,29 @@ export class AudioEngine {
     this.noise({ start: t, dur: 0.35, gain: 0.22, type: 'lowpass', freq: 420, endFreq: 90 });
     this.tone({ freq: 90, endFreq: 35, type: 'sine', start: t, dur: 0.3, gain: 0.22 });
     this.chimes(['G5', 'E5', 'C5'], 0.05, 0.03, t + 0.08);
+  }
+
+  iceCrack() {
+    if (!this.sfx()) return;
+    const t = this.ctx.currentTime;
+    this.noise({ start: t, dur: 0.24, gain: 0.09, type: 'highpass', freq: 2600, q: 0.8 });
+    this.noise({ start: t + 0.03, dur: 0.32, gain: 0.07, type: 'bandpass', freq: 620, endFreq: 220, q: 1.1 });
+    this.tone({ freq: 150, endFreq: 55, type: 'triangle', start: t, dur: 0.26, gain: 0.07 });
+  }
+
+  iceSpray() {
+    if (!this.sfx()) return;
+    const t = this.ctx.currentTime;
+    this.noise({ start: t, dur: 0.16, gain: 0.045, type: 'highpass', freq: 4200, q: 0.7 });
+    this.noise({ start: t, dur: 0.2, gain: 0.03, type: 'bandpass', freq: 1600, q: 0.9 });
+  }
+
+  iceWin() {
+    if (!this.sfx()) return;
+    const t = this.ctx.currentTime;
+    this.chimes(['C6', 'E6', 'G6', 'C7', 'E7', 'G7'], 0.085, 0.055, t);
+    this.chimes(['E6', 'G6', 'C7'], 0.11, 0.04, t + 0.5);
+    this.noise({ start: t, dur: 0.5, gain: 0.035, type: 'highpass', freq: 4200 });
   }
 
   sleighBell(vol = 0.05) {
