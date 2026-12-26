@@ -239,6 +239,7 @@ export class Game {
     this.secretCarol = false;
     this.secretTunnel = false;
     this.konamiStep = 0;
+    this.konamiUnlocked = false;
     this.entryCityId = null;
     this.briefReturn = 'title';
     this.briefCityId = null;
@@ -413,11 +414,22 @@ export class Game {
       this.konamiStep += 1;
       if (this.konamiStep === seq.length) {
         this.konamiStep = 0;
-        this.startSecretIsrael();
+        this.onKonamiComplete();
       }
       return;
     }
     this.konamiStep = code === seq[0] ? 1 : 0;
+  }
+
+  onKonamiComplete() {
+    if (!this.konamiUnlocked) {
+      this.konamiUnlocked = true;
+      this.save.unlocked = { baghdad: true, fallujah: true, telAviv: true };
+      this.saveGame();
+      this.showTitleMenu();
+      return;
+    }
+    this.startSecretIsrael();
   }
 
   async startSecretIsrael() {
