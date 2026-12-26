@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   CITIES, CITY_ORDER, FLIGHT, WEAPONS, REINDEER, TOTAL_SPEED_WEIGHT, TOTAL_STEER_WEIGHT,
-  ENEMIES, DOGFIGHT, HOMING, SCORING, RADIO, SETTINGS_DEFAULTS, ICE_DRIFT,
+  ENEMIES, DOGFIGHT, HOMING, SCORING, RADIO, SETTINGS_DEFAULTS, ICE_DRIFT, TRAIN_RADIO,
 } from './config.js';
 import { UI } from './ui.js';
 import { AudioEngine } from './audio.js';
@@ -32,6 +32,7 @@ const KONAMI_BASE = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft'
 const KONAMI_SEQ = [...KONAMI_BASE, 'KeyB', 'KeyA'];
 // Dev/testing variant: B and A are swapped at the end, so the ice drift run can be triggered on its own.
 const KONAMI_SWAP_SEQ = [...KONAMI_BASE, 'KeyA', 'KeyB'];
+const ICE_MIST = { color: new THREE.Color(0xa8bcd8), near: 5, far: 105, strength: 0.92 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -245,9 +246,14 @@ export class Game {
     this.konamiStep = 0;
     this.konamiSwapStep = 0;
     this.konamiUnlocked = false;
-    this.iceUnlocked = false;
     this.iceNextCity = null;
     this.ice = null;
+    this.trainBonus = 0;
+    this.trainBonusCity = null;
+    this.pendingNextCity = null;
+    this.depart = null;
+    this.departT = 0;
+    this.departEnding = false;
     this.entryCityId = null;
     this.briefReturn = 'title';
     this.briefCityId = null;
@@ -344,6 +350,8 @@ export class Game {
     this.save = defaultSave();
     this.settings = { ...SETTINGS_DEFAULTS };
     this.session.baghdadStarted = false;
+    this.trainBonus = 0;
+    this.trainBonusCity = null;
     this.applySettings();
     this.state = 'title';
     this.showTitleMenu();
@@ -457,9 +465,8 @@ export class Game {
 
   onKonamiSwapComplete() {
     if (this.state !== 'title' || this.transitioning) return;
-    this.iceUnlocked = true;
-    const nextCity = this.nextCityId() || 'baghdad';
-    this.startIceMinigame({ nextCity, from: 'title' });
+    const nextCity = this.nextCityId();
+    this.startTrainStage(nextCity && nextCity !== 'baghdad' ? nextCity : 'fallujah', 'title');
   }
 
   async startSecretIsrael() {
@@ -610,6 +617,11 @@ export class Game {
     this.secretCarol = false;
     this.secretTunnel = false;
     this.lockRequired = false;
+    this.trainBonus = 0;
+    this.trainBonusCity = null;
+    this.pendingNextCity = null;
+    this.depart = null;
+    this.ui.clearCine();
     this.ui.hideMenus();
     this.ui.showHUD(false);
     document.body.classList.remove('playing');
@@ -674,8 +686,7 @@ export class Game {
     switch (action) {
       case 'play-next': {
         const next = this.nextCityId() || 'baghdad';
-        if (this.iceUnlocked && this.hasAnyWin()) this.startIceMinigame({ nextCity: next, from: 'title' });
-        else this.startBrief(next, 'title');
+        this.startBrief(next, 'title');
         break;
       }
       case 'play-baghdad': {
@@ -684,6 +695,8 @@ export class Game {
         this.save.campaignComplete = false;
         this.save.launchSeen = false;
         this.session.baghdadStarted = false;
+        this.trainBonus = 0;
+        this.trainBonusCity = null;
         this.saveGame();
         this.startBrief('baghdad', 'title');
         break;
@@ -691,17 +704,9 @@ export class Game {
       case 'continue-next': {
         const next = dataset.city || this.nextCityId();
         if (!next) break;
-        if (this.iceUnlocked) this.startIceMinigame({ nextCity: next, from: 'interstage' });
-        else this.startBrief(next, 'title');
+        this.startFlyOff(next);
         break;
       }
-      case 'ice-start':
-      case 'ice-retry':
-        this.beginIceRun();
-        break;
-      case 'ice-continue':
-        this.continueFromIce();
-        break;
       case 'open-cities':
         this.openCities();
         break;
@@ -772,10 +777,6 @@ export class Game {
     }
     if (screen === 'pause') {
       this.resume();
-      return true;
-    }
-    if (screen === 'ice-intro' || screen === 'ice-fail' || screen === 'ice-result') {
-      this.returnToTitleMenu();
       return true;
     }
     return false;
@@ -939,10 +940,117 @@ export class Game {
   }
 
   // ---------------------------------------------------------------------------
-  // North Pole ice drift (hidden Konami bonus between stages)
+  // North Pole train run between stages: Santa flies off, the train comes down
+  // a foggy mountain track, then the frozen lake drift. No retry or win screens:
+  // the only carry over to normal flight is the next city's rocket count.
   // ---------------------------------------------------------------------------
 
-  async startIceMinigame({ nextCity = null, from = 'interstage' } = {}) {
+  async startFlyOff(nextCity) {
+    if (this.transitioning) return;
+    const next = nextCity && CITIES[nextCity] ? nextCity : this.nextCityId();
+    if (!next && !this.cityWorld) return;
+    const dest = next || 'fallujah';
+    if (!this.cityWorld || !this.rig || !this.player) {
+      this.startTrainStage(dest);
+      return;
+    }
+    this.pendingNextCity = dest;
+    this.ui.hideMenus();
+    this.ui.showHUD(false);
+    this.ui.showIceHud(false);
+    this.ui.clearCine();
+    document.body.classList.remove('playing');
+    this.audio.setMissileProximity(0);
+    this.audio.setPaused(false);
+    this.ensureAudio();
+    this.audio.playMusic('victory');
+    this.exitLock();
+    this.lockRequired = false;
+
+    const f = new THREE.Vector3();
+    this.camera.getWorldDirection(f);
+    f.y = 0;
+    if (f.lengthSq() < 1e-4) f.set(0, 0, -1);
+    f.normalize();
+    const up = new THREE.Vector3(0, 1, 0);
+    const right = new THREE.Vector3().crossVectors(f, up).normalize();
+    const p = this.player;
+    const start = new THREE.Vector3(p.pos.x, clamp(p.pos.y, 75, 135), p.pos.z);
+    this.rig.setView('reins');
+    this.rig.group.visible = true;
+    this.depart = {
+      f, right, up, start,
+      yaw: Math.atan2(-f.x, -f.z),
+      cam0: start.clone().addScaledVector(f, -54).addScaledVector(right, 13).addScaledVector(up, 9),
+      pos: start.clone(),
+    };
+    this.departT = 0;
+    this.departEnding = false;
+    this.sparkT = 0;
+    this.state = 'depart';
+    this.setCameraFov(58);
+    this.rig.setRudolphLight(this.rudolphLightOn, this.rudolphAlive);
+    this.updateDepart(0);
+  }
+
+  updateDepart(dt) {
+    const d = this.depart;
+    if (!d) return;
+    this.departT += dt;
+    const t = this.departT;
+    const fwd = t * 24 + t * t * 15;
+    const climb = t * 8 + t * t * 11;
+    d.pos.copy(d.start).addScaledVector(d.f, fwd).addScaledVector(d.up, climb);
+    const rig = this.rig;
+    if (rig) {
+      rig.group.position.copy(d.pos);
+      const pitch = clamp(0.1 + t * 0.11, 0, 0.52);
+      const bank = Math.sin(t * 1.9) * 0.15;
+      rig.group.rotation.set(pitch, d.yaw, bank, 'YXZ');
+      rig.animate(this.time, 0.95, this.aliveMap(), this.hurtMap());
+      rig.setRudolphLight(this.rudolphLightOn, this.rudolphAlive);
+    }
+    // The camera lingers low and watches the sleigh climb away.
+    this.camera.position.copy(d.cam0)
+      .addScaledVector(d.f, t * 7)
+      .addScaledVector(d.up, t * 2.2)
+      .addScaledVector(d.right, -t * 1.5);
+    this.camera.lookAt(d.pos.x + d.f.x * 5, d.pos.y + 1.5, d.pos.z + d.f.z * 5);
+    this.camera.rotateZ(Math.sin(t * 1.3) * 0.012);
+    this.camera.updateMatrixWorld(true);
+    this.sparkT -= dt;
+    if (this.sparkT <= 0) {
+      this.sparkT = 0.07;
+      const sp = this._tmp.v1.copy(d.pos).addScaledVector(d.f, -9).addScaledVector(d.up, rand(-1.5, 2.5));
+      sp.x += rand(-3, 3);
+      sp.z += rand(-3, 3);
+      this.spawnParticle(sp, CONF_COLORS[(Math.random() * CONF_COLORS.length) | 0], 0.45, 1.4, 0.8, { grav: 2.5, up: 0.4 });
+    }
+    if (this.cityWorld) {
+      this.cityWorld.tick(this.time, dt, this.camera, { rudolphOn: this.rudolphLightOn, x: d.pos.x, z: d.pos.z });
+      const atmo = this.scene.userData.atmosphere;
+      if (atmo) atmo.localFog = 0;
+    }
+    this.updateCheerAnims(dt);
+    this.updatePickups(dt);
+    this.updatePresentDrops(dt);
+    this.updateParticles(dt);
+    this.updateFlashes(dt);
+    if (t >= 3.3 && !this.departEnding) {
+      this.departEnding = true;
+      this.finishFlyOff();
+    }
+  }
+
+  async finishFlyOff() {
+    if (this.state !== 'depart') return;
+    await this.ui.fadeTo(1, 260);
+    if (this.state !== 'depart') return;
+    this.depart = null;
+    this.startTrainStage(this.pendingNextCity || 'fallujah');
+  }
+
+  async startTrainStage(nextCity = null, from = 'result') {
     if (this.transitioning) return;
     this.transitioning = true;
     this.state = 'transition';
@@ -951,20 +1059,26 @@ export class Game {
     this.ui.hideMenus();
     this.ui.showHUD(false);
     this.ui.showIceHud(false);
+    this.ui.clearCine();
     document.body.classList.remove('playing');
     this.audio.setPaused(false);
     this.audio.setMissileProximity(0);
     this.ensureAudio();
-    await this.ui.fadeTo(1, 160);
+    await this.ui.fadeTo(1, from === 'title' ? 180 : 120);
     this.clearGameplay();
     this.clearScene();
-    this.iceNextCity = (nextCity && CITIES[nextCity]) ? nextCity : (this.nextCityId() || 'baghdad');
-    this.setupIceDrift(from);
-    await this.ui.fadeTo(0, 220);
+    this.setupIceDrift(nextCity, from);
+    await this.ui.fadeTo(0, 240);
     this.transitioning = false;
   }
 
-  setupIceDrift(from = 'interstage') {
+  setupIceDrift(nextCity = null, from = 'result') {
+    const dest = (nextCity && CITIES[nextCity]) ? nextCity : (this.nextCityId() || 'baghdad');
+    this.iceNextCity = dest;
+    const stage = dest === 'telAviv' ? 2 : 1;
+    const holeCount = stage === 2 ? ICE_DRIFT.holeCount : ICE_DRIFT.holeCountFirst;
+    this.trainBonus = 0;
+    this.trainBonusCity = null;
     const world = buildIceDrift(this.scene, this.renderer);
     this.root = world.root;
     this.northPole = null;
@@ -973,28 +1087,31 @@ export class Game {
     this.cityWorld = null;
     this.city = null;
     this.cityId = null;
-    this.setCameraFov(60);
+    this.setCameraFov(58);
+    const atmo = this.scene.userData.atmosphere;
+    const baseAtmo = atmo ? { color: atmo.color.clone(), near: atmo.near, far: atmo.far, strength: atmo.strength } : null;
     this.ice = {
-      world, phase: 'intro', from,
+      world, phase: 'cine', from, stage, holeCount,
       x: 0, z: 0, yaw: 0, vx: 0, vz: -ICE_DRIFT.startSpeed,
       steer: 0, handbrake: false, speed: ICE_DRIFT.startSpeed, slip: 0,
       yawRate: 0, roll: 0, pitch: 0, shake: 0,
       crackZ: ICE_DRIFT.startGap, gap: ICE_DRIFT.startGap, time: 0,
       accumulator: 0, introT: 0, failT: 0, finishT: 0, warnCooldown: 0,
-      camX: 0, camZ: 25, camY: 11.2, camLookX: 0, camLookZ: -20, camFov: 58, reason: null,
+      camX: 0, camZ: 25, camY: 11.2, camLookX: 0, camLookZ: -26, camFov: 58, reason: null,
+      baseAtmo, bonus: 0, cineT: 0, radioStarted: false, radioVoiceDur: 0,
+      radioLine: stage === 2 ? TRAIN_RADIO.telAviv : TRAIN_RADIO.fallujah,
+      countIndex: -2, goClearT: 0, ending: false, trackPos: world.trackPoint(world.trackLength),
     };
-    this.resetIceRun();
-    this.ice.phase = 'intro';
+    this.resetIceRun(true);
+    this.ice.phase = 'cine';
     this.state = 'ice';
-    this.applyIceCamera(0);
+    this.applyIceFog(1);
+    this.ui.clearCine();
     this.audio.playMusic('iceDrift');
-    this.ui.showIceIntro({
-      nextCity: this.iceNextCity,
-      nextName: CITIES[this.iceNextCity] ? CITIES[this.iceNextCity].name : null,
-    });
+    this.updateIce(0);
   }
 
-  resetIceRun() {
+  resetIceRun(newField = true) {
     const ice = this.ice;
     if (!ice) return;
     ice.x = 0;
@@ -1022,24 +1139,35 @@ export class Game {
     ice.camZ = 25;
     ice.camY = 11.2;
     ice.camLookX = 0;
-    ice.camLookZ = -20;
+    ice.camLookZ = -26;
     ice.camFov = 58;
     ice.reason = null;
-    if (ice.world) ice.world.reset();
+    ice.bonus = 0;
+    ice.ending = false;
+    ice.goClearT = 0;
+    if (newField && ice.world) ice.world.reset(undefined, ice.holeCount);
   }
 
-  beginIceRun() {
-    if (!this.ice || this.transitioning) return;
+  beginIceRun({ fromCine = false } = {}) {
+    const ice = this.ice;
+    if (!ice || this.transitioning) return;
     this.ensureAudio();
     this.ui.hideMenus();
     this.audio.setPaused(false);
+    this.resetIceRun(!fromCine);
+    ice.phase = 'running';
+    if (!fromCine) {
+      this.ui.clearCine();
+      ice.radioStarted = true;
+    } else {
+      ice.goClearT = 0.7;
+    }
+    this.applyIceFog(0);
     this.audio.playMusic('iceDrift');
-    this.resetIceRun();
-    this.ice.phase = 'running';
     this.keys.clear();
     document.body.classList.add('playing');
     this.ui.showIceHud(true);
-    this.ui.updateIceHud({ progress: 0, speed: this.ice.speed, danger: false });
+    this.ui.updateIceHud({ progress: 0, speed: ice.speed, danger: false });
   }
 
   continueFromIce() {
@@ -1048,9 +1176,37 @@ export class Game {
     this.lockRequired = false;
     this.ui.hideMenus();
     this.ui.showIceHud(false);
+    this.ui.clearCine();
     document.body.classList.remove('playing');
     const next = this.iceNextCity && CITIES[this.iceNextCity] ? this.iceNextCity : (this.nextCityId() || 'baghdad');
     this.startBrief(next, 'title');
+  }
+
+  computeTrainBonus(time, stage = 1) {
+    const C = ICE_DRIFT;
+    if (time <= C.fastTime) return stage === 2 ? C.bonusFastTelAviv : C.bonusFastFallujah;
+    if (time <= C.normalTime) return C.bonusNormal;
+    return 0;
+  }
+
+  async finishTrainStage() {
+    const ice = this.ice;
+    if (!ice || ice.ending || this.transitioning) return;
+    ice.ending = true;
+    this.transitioning = true;
+    const next = this.iceNextCity && CITIES[this.iceNextCity] ? this.iceNextCity : (this.nextCityId() || 'baghdad');
+    const bonus = ice.phase === 'won' ? (ice.bonus || 0) : 0;
+    this.ui.showIceHud(false);
+    await this.ui.fadeTo(1, 280);
+    if (this.ice !== ice) {
+      this.transitioning = false;
+      return;
+    }
+    this.trainBonus = bonus;
+    this.trainBonusCity = next;
+    this.transitioning = false;
+    this.continueFromIce();
+    await this.ui.fadeTo(0, 240);
   }
 
   stepIce(dt) {
@@ -1166,18 +1322,14 @@ export class Game {
     ice.phase = 'failed';
     ice.reason = reason;
     ice.failT = 0;
+    ice.bonus = 0;
     this.keys.clear();
     document.body.classList.remove('playing');
     this.ui.showIceHud(false);
+    this.ui.setCineCount('');
     this.audio.crash();
     this.audio.iceCrack();
     this.audio.playMusic('fail');
-    const nextCity = this.iceNextCity;
-    this.ui.showIceFail({
-      reason,
-      nextCity,
-      nextName: CITIES[nextCity] ? CITIES[nextCity].name : null,
-    });
   }
 
   winIce() {
@@ -1185,23 +1337,23 @@ export class Game {
     if (!ice || ice.phase !== 'running') return;
     ice.phase = 'won';
     ice.finishT = 0;
+    ice.bonus = this.computeTrainBonus(ice.time, ice.stage);
     this.keys.clear();
     document.body.classList.remove('playing');
     this.ui.showIceHud(false);
+    this.ui.setCineCount('');
     this.audio.iceWin();
     this.audio.playMusic('victory');
-    const nextCity = this.iceNextCity;
-    this.ui.showIceResult({
-      nextCity,
-      nextName: CITIES[nextCity] ? CITIES[nextCity].name : null,
-      time: ice.time,
-    });
   }
 
   updateIce(dt) {
     const ice = this.ice;
     if (!ice) return;
     const C = ICE_DRIFT;
+    if (ice.phase === 'cine') {
+      this.updateTrainCine(dt);
+      return;
+    }
     if (ice.phase === 'running') {
       ice.accumulator += dt;
       let steps = 0;
@@ -1212,6 +1364,10 @@ export class Game {
       }
       if (ice.accumulator > FIXED * 2) ice.accumulator = 0;
       if (ice.phase === 'running') {
+        if (ice.goClearT > 0) {
+          ice.goClearT -= dt;
+          if (ice.goClearT <= 0) this.ui.setCineCount('');
+        }
         this.ui.updateIceHud({
           progress: clamp(-ice.z / C.length, 0, 1),
           speed: ice.speed,
@@ -1222,8 +1378,6 @@ export class Game {
       ice.failT += dt;
     } else if (ice.phase === 'won') {
       ice.finishT += dt;
-    } else {
-      ice.introT += dt;
     }
     const live = ice.phase === 'running' || ice.phase === 'won' || ice.phase === 'failed';
     ice.world.tick(this.time, dt, {
@@ -1241,17 +1395,115 @@ export class Game {
       sink: ice.phase === 'failed' ? Math.min(7, ice.failT * 7) : 0,
     });
     this.applyIceCamera(dt);
+    if (!ice.ending && !this.transitioning) {
+      if (ice.phase === 'won' && ice.finishT >= C.winHold) this.finishTrainStage();
+      else if (ice.phase === 'failed' && ice.failT >= C.failHold) this.finishTrainStage();
+    }
+  }
+
+  updateTrainCine(dt) {
+    const ice = this.ice;
+    if (!ice) return;
+    const C = ICE_DRIFT;
+    if (dt > 0) ice.cineT += dt;
+    const u = clamp(ice.cineT / C.cineTime, 0, 1);
+    const s = C.trackLength * (1 - u);
+    ice.trackPos = ice.world.trackPoint(s);
+    if (!ice.radioStarted && ice.cineT >= C.radioAt) {
+      ice.radioStarted = true;
+      ice.radioVoiceDur = this.audio.radio(ice.radioLine) || 0;
+      this.ui.showCineRadio(ice.radioLine, ice.radioVoiceDur);
+    }
+    const countWords = ['3', '2', '1', 'Go'];
+    let ci = -1;
+    for (let i = 0; i < countWords.length; i++) {
+      if (ice.cineT >= C.countStart + i * C.countStep) ci = i;
+    }
+    if (ci !== ice.countIndex) {
+      ice.countIndex = ci;
+      this.ui.setCineCount(ci >= 0 ? countWords[ci] : '');
+    }
+    ice.world.tick(this.time, dt, { trackS: s, crackVisible: false });
+    const b = clamp((u - 0.42) / 0.5, 0, 1);
+    const ease = b * b * (3 - 2 * b);
+    this.applyIceFog(1 - ease);
+    this.applyIceCamera(dt);
+    if (ice.cineT >= C.cineTime && !this.transitioning) {
+      this.beginIceRun({ fromCine: true });
+    }
+  }
+
+  applyIceFog(mixMist) {
+    const ice = this.ice;
+    const atmo = this.scene.userData && this.scene.userData.atmosphere;
+    if (!ice || !atmo || !ice.baseAtmo) return;
+    const b = ice.baseAtmo;
+    const m = clamp(mixMist, 0, 1);
+    if (m <= 0.001) {
+      atmo.color.copy(b.color);
+      atmo.near = b.near;
+      atmo.far = b.far;
+      atmo.strength = b.strength;
+      return;
+    }
+    atmo.color.copy(b.color).lerp(ICE_MIST.color, m);
+    atmo.near = lerp(b.near, ICE_MIST.near, m);
+    atmo.far = lerp(b.far, ICE_MIST.far, m);
+    atmo.strength = lerp(b.strength, ICE_MIST.strength, m);
   }
 
   applyIceCamera(dt) {
     const ice = this.ice;
     if (!ice) return;
     const C = ICE_DRIFT;
-    if (ice.phase === 'intro') {
-      this.setCameraFov(56);
-      const a = 0.55 + Math.sin(ice.introT * 0.14) * 0.65;
-      this.camera.position.set(Math.sin(a) * 34, 15 + Math.sin(ice.introT * 0.3) * 1.2, Math.cos(a) * 34 + 2);
-      this.camera.lookAt(0, 4.5, -34);
+    if (ice.phase === 'cine') {
+      const tp = ice.trackPos || ice.world.trackPoint(0);
+      const t = ice.cineT;
+      const fx = -Math.sin(tp.yaw), fz = -Math.cos(tp.yaw);
+      const rx = Math.cos(tp.yaw), rz = -Math.sin(tp.yaw);
+      const backY = ice.world.trackPoint(clamp(tp.z + 25, 0, C.trackLength));
+      const trackBase = tp.y - 0.42;
+      const chaseX = tp.x * 0.62;
+      const chaseY = trackBase + 11.2 + Math.max(0, backY.y - tp.y - 4);
+      const chaseZ = tp.z + 25;
+      const chaseLookX = tp.x, chaseLookY = trackBase + 3.4, chaseLookZ = tp.z - 26;
+      const cam = this._tmp.v1, look = this._tmp.v2;
+      let fov = 62;
+      if (t < 2.6) {
+        // Front three-quarter shot from down the track, looking back up the mountain.
+        const ahead = ice.world.trackPoint(clamp(tp.z - 44, 0, C.trackLength));
+        const arx = Math.cos(ahead.yaw), arz = -Math.sin(ahead.yaw);
+        const sway = 2.5 + Math.sin(t * 0.9) * 1.5;
+        cam.set(ahead.x - arx * sway, ahead.y + 8.8, ahead.z - arz * sway);
+        look.set(tp.x + fx * 4, tp.y + 3.4, tp.z + fz * 4);
+      } else if (t < 4.7) {
+        cam.set(tp.x - fx * 14 + rx * 8, tp.y + 6.4, tp.z - fz * 14 + rz * 8);
+        look.set(tp.x + fx * 11, tp.y + 2.6, tp.z + fz * 11);
+        fov = 60;
+      } else if (t < 6.5) {
+        // Rise over the pines and pull in to the chase camera behind the train.
+        const a = this._tmp.v3, b = this._tmp.v4;
+        a.set(tp.x - fx * 14 + rx * 8, tp.y + 6.4, tp.z - fz * 14 + rz * 8);
+        b.set(tp.x + fx * 11, tp.y + 2.6, tp.z + fz * 11);
+        const k = clamp((t - 4.7) / 1.8, 0, 1);
+        const e = k * k * (3 - 2 * k);
+        const eSide = 1 - Math.pow(1 - Math.min(1, k * 1.7), 2);
+        cam.set(
+          lerp(a.x, chaseX, eSide),
+          lerp(a.y, chaseY, e) + Math.sin(e * Math.PI) * 5.5,
+          lerp(a.z, chaseZ, eSide)
+        );
+        look.set(lerp(b.x, chaseLookX, e), lerp(b.y, chaseLookY, e), lerp(b.z, chaseLookZ, e));
+        fov = lerp(60, 58, e);
+      } else {
+        cam.set(chaseX, chaseY, chaseZ);
+        look.set(chaseLookX, chaseLookY, chaseLookZ);
+        fov = 58;
+      }
+      this.setCameraFov(fov);
+      this.camera.position.set(cam.x, cam.y + Math.sin(t * 13) * 0.045, cam.z);
+      this.camera.lookAt(look.x, look.y, look.z);
+      this.camera.rotateZ(Math.sin(t * 1.1) * 0.008);
     } else if (ice.phase === 'running') {
       const speed01 = clamp((ice.speed - C.startSpeed) / Math.max(1, C.maxSpeed - C.startSpeed), 0, 1);
       ice.camFov = damp(ice.camFov, 58 + speed01 * 14, 2.6, dt);
@@ -1414,9 +1666,13 @@ export class Game {
     this.bifrost = null;
     this.ice = null;
     this.root = null;
+    this.depart = null;
     this.sceneDirty = true;
     this.pipeline.resetHistory();
-    if (this.ui) this.ui.showIceHud(false);
+    if (this.ui) {
+      this.ui.showIceHud(false);
+      this.ui.clearCine();
+    }
   }
 
   clearGameplay() {
@@ -1555,6 +1811,7 @@ export class Game {
 
     this.setupTeam();
     const th = FLIGHT.throttleStart;
+    const bonus = this.trainBonusCity === cityId ? (this.trainBonus || 0) : 0;
     this.player = {
       pos: new THREE.Vector3(layout.arrival.x, layout.arrival.y, layout.arrival.z),
       yaw: 0, pitch: 0, roll: 0,
@@ -1562,7 +1819,7 @@ export class Game {
       throttle: th,
       speed: lerp(FLIGHT.minSpeed, FLIGHT.maxSpeed, th) * this.speedFactor,
       health: 100,
-      rockets: WEAPONS.rocket.start,
+      rockets: WEAPONS.rocket.start + bonus,
       dust: WEAPONS.dust.start,
       inTunnel: false,
     };
@@ -4107,6 +4364,8 @@ export class Game {
       this.updateFlashes(dt);
     } else if (st === 'ice') {
       this.updateIce(dt);
+    } else if (st === 'depart') {
+      this.updateDepart(dt);
     } else if (st === 'victory') {
       this.updateVictory(dt);
     } else if (st === 'title' || st === 'brief') {
@@ -4219,15 +4478,22 @@ export class Game {
         g.audio.init();
         g.clearGameplay();
         g.clearScene();
-        g.iceUnlocked = true;
-        g.iceNextCity = opts.nextCity || g.nextCityId() || 'baghdad';
-        g.setupIceDrift('debug');
+        g.iceNextCity = opts.nextCity || g.nextCityId() || 'fallujah';
+        g.setupIceDrift(g.iceNextCity, 'debug');
         if (opts.autoStart) g.beginIceRun();
         return g.debugIceState();
       },
       beginIceRun() { g.beginIceRun(); return g.debugIceState(); },
       advanceIce(seconds = 1) {
         let remaining = Math.max(0, Math.min(120, seconds));
+        if (g.ice && g.ice.phase === 'cine') {
+          while (remaining > 1e-6 && g.ice && g.ice.phase === 'cine') {
+            const step = Math.min(FIXED, remaining);
+            g.updateIce(step);
+            remaining -= step;
+          }
+          return g.debugIceState();
+        }
         while (remaining > 1e-6 && g.ice && g.ice.phase === 'running') {
           const step = Math.min(FIXED, remaining);
           g.stepIce(step);
@@ -4258,9 +4524,14 @@ export class Game {
       time: ice.time,
       reason: ice.reason,
       nextCity: this.iceNextCity,
+      stage: ice.stage,
+      cineT: ice.cineT,
+      bonus: ice.bonus,
+      trackZ: ice.trackPos ? ice.trackPos.z : null,
       holes: ice.world ? ice.world.holes.length : 0,
       seed: ice.world ? ice.world.seed : null,
-      unlocked: this.iceUnlocked,
+      trainBonus: this.trainBonus,
+      trainBonusCity: this.trainBonusCity,
     };
   }
 

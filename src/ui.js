@@ -26,6 +26,9 @@ export class UI {
     this.citiesData = null;
     this.settings = { volume: 70, sensitivity: 1.0, invertY: false };
     this.radio = null;
+    this.cineRadio = null;
+    this.cineCountEl = document.getElementById('cine-count');
+    this.cineRadioEl = document.getElementById('cine-radio');
     this.hudCache = {};
     this._hitTimer = 0;
     this._radioToken = 0;
@@ -267,57 +270,69 @@ export class UI {
       </section>`);
   }
 
-  showIceIntro(data) {
-    const quiet = data.nextName
-      ? rowHtml('ice-continue', `Skip to ${data.nextName}`, '›')
-      : rowHtml('quit-title', 'Back to title', '›');
-    this.setScreen('ice-intro', `
-      <section class="screen screen-ice scrim" role="dialog" aria-modal="true" aria-labelledby="ice-intro-heading">
-        <div class="panel panel-compact">
-          <h2 id="ice-intro-heading">North Pole run</h2>
-          <p class="reason">Cross the frozen lake to Santa. Dodge open water, and keep moving: the ice cracks behind you.</p>
-          <p class="hint">A and D: steer. Space: handbrake. Tap the handbrake to drift.</p>
-          <div class="menu-group">
-            <button type="button" class="btn-primary" data-primary data-action="ice-start">Start run</button>
-            ${quiet}
-          </div>
-        </div>
-      </section>`);
+  showCineRadio(text, voiceDuration = 0) {
+    const line = this.cineRadioEl;
+    if (!line) return;
+    this.cineRadio = null;
+    line.textContent = '';
+    line.classList.remove('hidden');
+    const rate = Math.max(22, text.length / Math.max(0.45, voiceDuration || text.length / 34));
+    this.cineRadio = { text, t: 0, shown: 0, rate, hold: 2.6, phase: 'typing', holdT: 0, fadeT: 0 };
+    requestAnimationFrame(() => line.classList.add('visible'));
   }
 
-  showIceFail(data) {
-    const quiet = data.nextName
-      ? rowHtml('ice-continue', `Skip to ${data.nextName}`, '›')
-      : rowHtml('quit-title', 'Back to title', '›');
-    this.setScreen('ice-fail', `
-      <section class="screen screen-ice scrim" role="dialog" aria-modal="true" aria-labelledby="ice-fail-heading">
-        <div class="panel panel-compact">
-          <h2 id="ice-fail-heading">The ice gave way</h2>
-          <p class="reason">${esc(data.reason)}</p>
-          <div class="menu-group">
-            <button type="button" class="btn-primary" data-primary data-action="ice-retry">Retry run</button>
-            ${quiet}
-          </div>
-        </div>
-      </section>`);
+  clearCineRadio() {
+    const line = this.cineRadioEl;
+    this.cineRadio = null;
+    if (!line) return;
+    line.classList.remove('visible');
+    line.classList.add('hidden');
+    line.textContent = '';
   }
 
-  showIceResult(data) {
-    const quiet = data.nextCity ? rowHtml('quit-title', 'Back to title', '›') : '';
-    const primary = data.nextCity
-      ? `<button type="button" class="btn-primary" data-primary data-action="ice-continue">Continue to ${esc(data.nextName)}</button>`
-      : `<button type="button" class="btn-primary" data-primary data-action="quit-title">Back to title</button>`;
-    this.setScreen('ice-result', `
-      <section class="screen screen-ice scrim" role="dialog" aria-modal="true" aria-labelledby="ice-result-heading">
-        <div class="panel panel-compact result-panel">
-          <h2 id="ice-result-heading">Reinforcements delivered</h2>
-          <p class="reason">Santa holds the line. The North Pole lights up.</p>
-          <div class="menu-group">
-            ${primary}
-            ${quiet}
-          </div>
-        </div>
-      </section>`);
+  setCineCount(text) {
+    const el = this.cineCountEl;
+    if (!el) return;
+    el.textContent = text || '';
+    el.classList.toggle('visible', !!text);
+  }
+
+  clearCine() {
+    this.clearCineRadio();
+    this.setCineCount('');
+  }
+
+  tickCineRadio(dt) {
+    const r = this.cineRadio;
+    const line = this.cineRadioEl;
+    if (!r || !line) return;
+    r.t += dt;
+    if (r.phase === 'typing') {
+      const chars = Math.min(r.text.length, Math.floor(r.t * r.rate));
+      if (chars !== r.shown) {
+        r.shown = chars;
+        line.textContent = r.text.slice(0, chars);
+      }
+      if (chars >= r.text.length) {
+        r.phase = 'hold';
+        r.holdT = 0;
+        line.textContent = r.text;
+      }
+    } else if (r.phase === 'hold') {
+      r.holdT += dt;
+      if (r.holdT >= r.hold) {
+        r.phase = 'fade';
+        r.fadeT = 0;
+        line.classList.remove('visible');
+      }
+    } else if (r.phase === 'fade') {
+      r.fadeT += dt;
+      if (r.fadeT >= 0.38) {
+        line.classList.add('hidden');
+        line.textContent = '';
+        this.cineRadio = null;
+      }
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -674,6 +689,7 @@ export class UI {
         this.el.hitMarker.setAttribute('opacity', '0');
       }
     }
+    this.tickCineRadio(dt);
     const r = this.radio;
     if (!r) return;
     r.t += dt;

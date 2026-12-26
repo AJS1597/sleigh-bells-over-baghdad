@@ -449,13 +449,14 @@ export const SLEIGHDAR = {
   sweepRate: 2.1,
 };
 
-// Hidden North Pole ice-drift run between stages (Konami bonus).
-// The train crosses a wide frozen lake toward -Z through a random ice field.
+// North Pole train run between stages. The train comes down a foggy mountain
+// track, then crosses a wide frozen lake toward -Z through a random ice field.
 // A moving crack front chases from +Z.
 export const ICE_DRIFT = {
   length: 1000,
   halfWidth: 150,
-  holeCount: 120,
+  holeCount: 128,
+  holeCountFirst: 76,
   holeMin: 4.5,
   holeMax: 11.5,
   holeGap: 10,
@@ -485,6 +486,27 @@ export const ICE_DRIFT = {
   gapWarn: 14,
   trainHalf: 11,
   trainRadius: 1.9,
+  // Mountain track cutscene and countdown before the lake run.
+  trackLength: 360,
+  trackHeight: 92,
+  cineTime: 10,
+  radioAt: 0.4,
+  countStart: 6.9,
+  countStep: 0.8,
+  // Rocket bonus for the next city, set by how fast the lake is crossed.
+  normalTime: 28,
+  fastTime: 23,
+  bonusNormal: 2,
+  bonusFastFallujah: 4,
+  bonusFastTelAviv: 6,
+  winHold: 2.0,
+  failHold: 1.8,
+};
+
+// Elf dispatch calls during the train run.
+export const TRAIN_RADIO = {
+  fallujah: 'Santa is on his way back to the North Pole to restock on Christmas Cheer Raytheon homing missiles. The faster you get back, the more missiles he will have to spread the true meaning of Christmas. Go!',
+  telAviv: 'Santa just finished up in Fallujah, and he is preparing for what may be his hardest mission yet. Be quick. He will need it.',
 };
 
 export const SETTINGS_DEFAULTS = { volume: 70, sensitivity: 1.0, invertY: false };

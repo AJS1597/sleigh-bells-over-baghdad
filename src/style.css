@@ -1180,8 +1180,55 @@ body.touch #radio-line {
   font-weight: 650;
 }
 
-.screen-ice .panel {
-  max-width: 460px;
+/* --------------------------------------------------------------------------
+   Train cutscene: countdown and elf radio caption
+   -------------------------------------------------------------------------- */
+
+#cine-ui {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  font-family: var(--font);
+}
+
+.cine-count {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -50%);
+  font-size: clamp(64px, 10vw, 140px);
+  font-weight: 700;
+  line-height: 1;
+  color: #fff7e6;
+  text-shadow: 0 3px 18px rgba(6, 10, 24, 0.75);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.cine-count.visible {
+  opacity: 1;
+}
+
+.cine-radio {
+  position: absolute;
+  left: 50%;
+  bottom: 86px;
+  transform: translateX(-50%);
+  max-width: min(760px, 80vw);
+  background: rgba(12, 12, 18, 0.68);
+  border-radius: 12px;
+  padding: 10px 16px;
+  font-size: 15px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--ink);
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+.cine-radio.visible {
+  opacity: 1;
 }
 
 /* --------------------------------------------------------------------------

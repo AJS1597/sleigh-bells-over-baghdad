@@ -655,7 +655,7 @@ export function buildBifrost(scene, renderer) {
 }
 
 // ---------------------------------------------------------------------------
-// North Pole ice drift (hidden Konami bonus between stages)
+// North Pole train run: foggy mountain track and frozen lake
 // ---------------------------------------------------------------------------
 
 function iceSurfaceTexture(rx, ry) {
@@ -837,11 +837,11 @@ function buildIceTrain() {
 
 // Random open-water holes scattered across the frozen lake. Every run gets a
 // fresh field. Holes cluster unevenly, leaving open lanes the player can pick.
-function generateIceField(seed) {
+function generateIceField(seed, count = ICE_DRIFT.holeCount) {
   const rng = mulberry32(seed >>> 0);
   const HALF = ICE_DRIFT.halfWidth;
   const LEN = ICE_DRIFT.length;
-  const COUNT = ICE_DRIFT.holeCount;
+  const COUNT = count;
   const MIN_R = ICE_DRIFT.holeMin;
   const MAX_R = ICE_DRIFT.holeMax;
   const PAD = 7;
@@ -944,13 +944,14 @@ export function buildIceDrift(scene, renderer) {
     auroraGroup.add(plane);
   });
 
-  // Frozen lake surface.
+  // Frozen lake surface. It starts at the foot of the mountain track (z = 0).
   const LAKE_W = HALF * 2 + 160;
+  const LAKE_START = 4;
   const iceTex = iceSurfaceTexture(10, 29);
   const iceMat = new THREE.MeshStandardMaterial({ map: iceTex, color: 0xdfeaf5, roughness: 0.42, metalness: 0.02, envMapIntensity: 0.55 });
   const ice = new THREE.Mesh(new THREE.PlaneGeometry(LAKE_W, LEN + 300), iceMat);
   ice.rotation.x = -Math.PI / 2;
-  ice.position.set(0, 0, 80 - (LEN + 300) / 2);
+  ice.position.set(0, 0, LAKE_START - (LEN + 300) / 2);
   root.add(ice);
 
   const rng = mulberry32(5507);
@@ -959,6 +960,161 @@ export function buildIceDrift(scene, renderer) {
   const dummy = new THREE.Object3D();
   const tint = new THREE.Color();
 
+  // Snowy, foggy mountain with a railway track that descends to the lake at
+  // z = 0. The train starts at the top (s = trackLength) and barrels down.
+  const TRACK_LEN = ICE_DRIFT.trackLength;
+  const TRACK_H = ICE_DRIFT.trackHeight;
+  const TRACK_CURVE = 15;
+  const TRACK_W = 5.4;
+  const CORRIDOR = 10.5;
+  const trackU = (s) => clamp(s / TRACK_LEN, 0, 1);
+  const trackX = (s) => {
+    const u = trackU(s);
+    return TRACK_CURVE * Math.sin(Math.PI * u) * Math.sin(Math.PI * 2 * u);
+  };
+  const trackX1 = (s) => {
+    const u = trackU(s);
+    const k = Math.PI / TRACK_LEN;
+    return TRACK_CURVE * k * (Math.cos(Math.PI * u) * Math.sin(Math.PI * 2 * u) + 2 * Math.sin(Math.PI * u) * Math.cos(Math.PI * 2 * u));
+  };
+  const trackY = (s) => {
+    const u = trackU(s);
+    return TRACK_H * u * u * (3 - 2 * u);
+  };
+  const trackY1 = (s) => {
+    const u = trackU(s);
+    return TRACK_H * 6 * u * (1 - u) / TRACK_LEN;
+  };
+  function trackPoint(s) {
+    s = clamp(s, 0, TRACK_LEN);
+    const dx = trackX1(s), dy = trackY1(s);
+    return {
+      x: trackX(s), y: trackY(s) + 0.42, z: s,
+      yaw: Math.atan2(dx, 1),
+      pitch: Math.atan2(-dy, Math.sqrt(1 + dx * dx)),
+    };
+  }
+  function terrainY(x, z) {
+    const s = clamp(z, 0, TRACK_LEN);
+    const shore = clamp(z / 40, 0, 1);
+    const dx = Math.abs(x - trackX(s));
+    let h = trackY(s) - 0.9;
+    if (dx > CORRIDOR) {
+      const d = dx - CORRIDOR;
+      let wall = d * 0.58;
+      wall += Math.sin(z * 0.05 + x * 0.031) * Math.min(d * 0.08, 7);
+      wall += Math.sin(z * 0.019 - x * 0.047) * Math.min(d * 0.05, 4.5);
+      wall += Math.sin(z * 0.085 + x * 0.13) * Math.min(d * 0.03, 1.6);
+      h += Math.max(0, Math.min(wall, 96));
+    }
+    if (z > TRACK_LEN) {
+      const b = clamp((z - TRACK_LEN) / 80, 0, 1);
+      h += b * (34 + Math.sin(x * 0.022) * 10);
+    }
+    return lerp(-0.7, h, shore);
+  }
+
+  // Mountain terrain mesh.
+  {
+    const TX = 330, TZ0 = -2, TZ1 = TRACK_LEN + 160;
+    const NX = 60, NZ = 56;
+    const verts = new Float32Array((NX + 1) * (NZ + 1) * 3);
+    const idx = [];
+    for (let iz = 0; iz <= NZ; iz++) {
+      const z = TZ0 + (TZ1 - TZ0) * (iz / NZ);
+      for (let ix = 0; ix <= NX; ix++) {
+        const x = -TX + (2 * TX) * (ix / NX);
+        const k = (iz * (NX + 1) + ix) * 3;
+        verts[k] = x; verts[k + 1] = terrainY(x, z); verts[k + 2] = z;
+      }
+    }
+    for (let iz = 0; iz < NZ; iz++) {
+      for (let ix = 0; ix < NX; ix++) {
+        const a = iz * (NX + 1) + ix, b = a + 1, c = a + NX + 1, d = c + 1;
+        idx.push(a, c, b, b, c, d);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const terrain = new THREE.Mesh(geo, lambert(0xdfeaf8, { kind: 'snow' }));
+    terrain.frustumCulled = false;
+    terrain.userData.noCastShadow = true;
+    root.add(terrain);
+  }
+
+  // Railway: ballast bed, wooden sleepers, and two steel rails.
+  {
+    const ballastMat = lambert(0x566070, { roughness: 0.85 });
+    const sleeperMat = lambert(0x4c382a, { roughness: 0.8 });
+    const railMat = lambert(0xb9c4d2, { roughness: 0.28, metalness: 0.7 });
+    const addTrackRibbon = (offset, halfW, yOff, mat) => {
+      const SEG = 72;
+      const pos = [], idx = [];
+      for (let i = 0; i <= SEG; i++) {
+        const s = TRACK_LEN * (i / SEG);
+        const yaw = Math.atan2(trackX1(s), 1);
+        const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+        const cx = trackX(s) + rx * offset, cz = s + rz * offset;
+        const y = trackY(s) + yOff;
+        pos.push(cx + rx * halfW, y, cz + rz * halfW, cx - rx * halfW, y, cz - rz * halfW);
+      }
+      for (let i = 0; i < SEG; i++) {
+        const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+        idx.push(a, b, c, b, d, c);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.frustumCulled = false;
+      mesh.userData.noCastShadow = true;
+      root.add(mesh);
+    };
+    addTrackRibbon(0, TRACK_W, 0.09, ballastMat);
+    addTrackRibbon(-1.92, 0.12, 0.41, railMat);
+    addTrackRibbon(1.92, 0.12, 0.41, railMat);
+    const sleeperGap = 3.2;
+    const sleeperCount = Math.floor(TRACK_LEN / sleeperGap);
+    const sleepers = new THREE.InstancedMesh(new THREE.BoxGeometry(4.7, 0.24, 0.72), sleeperMat, sleeperCount);
+    for (let i = 0; i < sleeperCount; i++) {
+      const s = 1.6 + i * sleeperGap;
+      const tp = trackPoint(s);
+      dummy.position.set(tp.x, trackY(s) + 0.23, tp.z);
+      dummy.rotation.set(tp.pitch, tp.yaw, 0, 'YXZ');
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      sleepers.setMatrixAt(i, dummy.matrix);
+    }
+    sleepers.instanceMatrix.needsUpdate = true;
+    sleepers.frustumCulled = false;
+    sleepers.userData.noCastShadow = true;
+    root.add(sleepers);
+  }
+
+  // Rock outcrops on the mountain walls.
+  {
+    const rockCount = 70;
+    const rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), lambert(0x46536a, { roughness: 0.9 }), rockCount);
+    for (let i = 0; i < rockCount; i++) {
+      const s = 20 + rng() * (TRACK_LEN + 110);
+      const side = i % 2 ? 1 : -1;
+      const off = 22 + rng() * 200;
+      const x = trackX(Math.min(s, TRACK_LEN)) + side * off;
+      const sc = 2.5 + rng() * 5.5;
+      dummy.position.set(x, terrainY(x, s) + sc * 0.15, s);
+      dummy.rotation.set(rng() * Math.PI, rng() * Math.PI, rng() * Math.PI);
+      dummy.scale.set(sc, sc * (0.6 + rng() * 0.7), sc);
+      dummy.updateMatrix();
+      rocks.setMatrixAt(i, dummy.matrix);
+    }
+    rocks.instanceMatrix.needsUpdate = true;
+    rocks.frustumCulled = false;
+    root.add(rocks);
+  }
+
   // Billowing snow drifts that roll up from both banks, backed by hills.
   const driftGeo = new THREE.SphereGeometry(1, 10, 6);
   const driftMat = lambert(0xf2f8ff, { kind: 'snow' });
@@ -966,17 +1122,17 @@ export function buildIceDrift(scene, renderer) {
   const addDrift = (x, y, z, sx, sy, sz, ry, c) => driftSpecs.push({ x, y, z, sx, sy, sz, ry, c });
   for (const side of [-1, 1]) {
     for (let i = 0; i < 150; i++) {
-      const z = 110 - rng() * (LEN + 380);
+      const z = 4 - rng() * (LEN + 274);
       const sx = 6 + rng() * 7, sy = 1.1 + rng() * 1.9, sz = 9 + rng() * 12;
       addDrift(side * (HALF + 8 + sx * 0.9 + rng() * 10), sy * 0.2, z, sx, sy, sz, rng() * Math.PI, 0.93 + rng() * 0.07);
     }
     for (let i = 0; i < 120; i++) {
-      const z = 110 - rng() * (LEN + 420);
+      const z = 4 - rng() * (LEN + 314);
       const sx = 14 + rng() * 14, sy = 2.8 + rng() * 4.4, sz = 18 + rng() * 18;
       addDrift(side * (HALF + 30 + sx * 0.7 + rng() * 30), sy * 0.25, z, sx, sy, sz, rng() * Math.PI, 0.88 + rng() * 0.1);
     }
     for (let i = 0; i < 80; i++) {
-      const z = 130 - rng() * (LEN + 480);
+      const z = 4 - rng() * (LEN + 354);
       const sx = 30 + rng() * 32, sy = 8 + rng() * 13, sz = 34 + rng() * 36;
       addDrift(side * (HALF + 60 + sx * 0.6 + rng() * 90), sy * 0.22, z, sx, sy, sz, rng() * Math.PI, 0.85 + rng() * 0.1);
     }
@@ -985,6 +1141,24 @@ export function buildIceDrift(scene, renderer) {
   for (let i = 0; i < 26; i++) {
     const sx = 34 + rng() * 36, sy = 10 + rng() * 18, sz = 34 + rng() * 40;
     addDrift((rng() * 2 - 1) * 300, sy * 0.2, -LEN - 190 - rng() * 130, sx, sy, sz, rng() * Math.PI, 0.84 + rng() * 0.1);
+  }
+  // Snowbanks hugging the mountain railway and rolling hills on its slopes.
+  for (let s = 4; s < TRACK_LEN + 70; s += 8) {
+    for (const side of [-1, 1]) {
+      if (rng() < 0.78) {
+        const yaw = Math.atan2(trackX1(s), 1);
+        const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+        const off = 9.5 + rng() * 6;
+        const sx = 2.2 + rng() * 2.8, sy = 0.7 + rng() * 1.1, sz = 4 + rng() * 5;
+        addDrift(trackX(s) + rx * side * off, trackY(s) - 0.3, s + rz * side * off, sx, sy, sz, yaw + rng() * 0.6, 0.93 + rng() * 0.07);
+      }
+      if (rng() < 0.5) {
+        const off = 26 + rng() * 120;
+        const x = trackX(Math.min(s, TRACK_LEN)) + side * off;
+        const sx = 14 + rng() * 20, sy = 4 + rng() * 7, sz = 16 + rng() * 22;
+        addDrift(x, terrainY(x, s) + sy * 0.1, s, sx, sy, sz, rng() * Math.PI, 0.9 + rng() * 0.08);
+      }
+    }
   }
   const drifts = new THREE.InstancedMesh(driftGeo, driftMat, driftSpecs.length);
   driftSpecs.forEach((d, i) => {
@@ -1002,7 +1176,7 @@ export function buildIceDrift(scene, renderer) {
 
   // Billowing pine forest wrapping both shores and the North Pole clearing.
   const treeSpecs = [];
-  const addTree = (x, z, s) => treeSpecs.push({ x, z, s: Math.max(0.8, s), rot: rng() * Math.PI * 2, tint: rng() });
+  const addTree = (x, z, s, y = 0) => treeSpecs.push({ x, z, y, s: Math.max(0.8, s), rot: rng() * Math.PI * 2, tint: rng() });
   const forestRows = [
     { off: 13, step: 6.0, chance: 0.95, lo: 1.5, hi: 2.4 },
     { off: 22, step: 6.8, chance: 0.9, lo: 1.6, hi: 2.6 },
@@ -1016,12 +1190,43 @@ export function buildIceDrift(scene, renderer) {
   const forestEnd = -LEN - 24;
   for (const side of [-1, 1]) {
     for (const row of forestRows) {
-      for (let z = 120; z > forestEnd; z -= row.step) {
+      for (let z = 4; z > forestEnd; z -= row.step) {
         if (rng() > row.chance) continue;
         const wave = 1 + 0.26 * Math.sin(z * 0.028 + side * 1.5 + row.off * 0.11) + 0.14 * Math.sin(z * 0.009 + row.off * 0.05);
         const s = (row.lo + rng() * (row.hi - row.lo)) * wave;
         const off = row.off + (rng() - 0.5) * row.step * 0.7;
         addTree(side * (HALF + off), z + (rng() - 0.5) * row.step * 0.8, s);
+      }
+    }
+  }
+  // Thick pine forest climbing the foggy mountain on both sides of the track.
+  {
+    const mountainRows = [
+      { off: 13, step: 4.8, chance: 0.95, lo: 1.25, hi: 2.0 },
+      { off: 19, step: 5.4, chance: 0.92, lo: 1.5, hi: 2.5 },
+      { off: 27, step: 6.0, chance: 0.88, lo: 1.7, hi: 2.8 },
+      { off: 37, step: 6.8, chance: 0.82, lo: 1.9, hi: 3.0 },
+      { off: 50, step: 8.0, chance: 0.74, lo: 2.0, hi: 3.1 },
+      { off: 67, step: 9.6, chance: 0.62, lo: 2.1, hi: 3.2 },
+      { off: 90, step: 12.0, chance: 0.52, lo: 2.2, hi: 3.3 },
+      { off: 118, step: 15.0, chance: 0.44, lo: 2.3, hi: 3.4 },
+      { off: 150, step: 18.0, chance: 0.42, lo: 2.4, hi: 3.5 },
+      { off: 188, step: 21.0, chance: 0.38, lo: 2.5, hi: 3.6 },
+      { off: 232, step: 25.0, chance: 0.34, lo: 2.6, hi: 3.7 },
+      { off: 280, step: 29.0, chance: 0.3, lo: 2.7, hi: 3.8 },
+    ];
+    for (const side of [-1, 1]) {
+      for (const row of mountainRows) {
+        for (let s = 4; s < TRACK_LEN + 130; s += row.step) {
+          if (rng() > row.chance) continue;
+          const cx = trackX(Math.min(s, TRACK_LEN));
+          const wob = Math.sin(s * 0.044 + side * 1.3 + row.off * 0.17) * Math.min(2.2, row.off * 0.05);
+          const off = row.off + (rng() - 0.5) * row.step * 0.6 + wob;
+          const x = cx + side * off;
+          const z = s + (rng() - 0.5) * row.step * 0.7;
+          const wave = 1 + 0.2 * Math.sin(s * 0.021 + side + row.off * 0.09);
+          addTree(x, z, (row.lo + rng() * (row.hi - row.lo)) * wave, terrainY(x, z) - 0.3);
+        }
       }
     }
   }
@@ -1041,8 +1246,9 @@ export function buildIceDrift(scene, renderer) {
   let leafIdx = 0, capIdx = 0;
   treeSpecs.forEach((tr, i) => {
     const s = tr.s;
+    const baseY = tr.y || 0;
     dummy.rotation.set(0, tr.rot, 0);
-    dummy.position.set(tr.x, 1.3 * s, tr.z);
+    dummy.position.set(tr.x, baseY + 1.3 * s, tr.z);
     dummy.scale.set(s, 2.6 * s, s);
     dummy.updateMatrix();
     treeTrunks.setMatrixAt(i, dummy.matrix);
@@ -1050,14 +1256,14 @@ export function buildIceDrift(scene, renderer) {
     const leafCol = tint.setRGB(0.13 * g, 0.34 * g, 0.24 * g);
     for (let k = 0; k < 3; k++) {
       const r = (3.9 - k * 0.9) * s, h = (4.5 - k * 0.35) * s, y = (2.7 + k * 2.0) * s;
-      dummy.position.set(tr.x, y + h / 2, tr.z);
+      dummy.position.set(tr.x, baseY + y + h / 2, tr.z);
       dummy.scale.set(r, h, r);
       dummy.updateMatrix();
       treeLeaves.setMatrixAt(leafIdx, dummy.matrix);
       treeLeaves.setColorAt(leafIdx, leafCol);
       leafIdx++;
       if (k > 0) {
-        dummy.position.set(tr.x, y + h * 0.82, tr.z);
+        dummy.position.set(tr.x, baseY + y + h * 0.82, tr.z);
         dummy.scale.set(r * 0.55, h * 0.32, r * 0.55);
         dummy.updateMatrix();
         treeCaps.setMatrixAt(capIdx++, dummy.matrix);
@@ -1107,8 +1313,8 @@ export function buildIceDrift(scene, renderer) {
   root.add(shards);
   let holes = [];
   let currentSeed = 0;
-  function layoutField(seed) {
-    holes = generateIceField(seed);
+  function layoutField(seed, count) {
+    holes = generateIceField(seed, count == null ? ICE_DRIFT.holeCount : count);
     const fieldRng = mulberry32((seed ^ 0x9e3779b9) >>> 0);
     holes.forEach((h, i) => {
       dummy.position.set(h.x, 0.062, h.z);
@@ -1410,10 +1616,11 @@ export function buildIceDrift(scene, renderer) {
   let sprayT = 0;
   let sprayCursor = 0;
 
-  function reset(seed) {
+  function reset(seed, count) {
     currentSeed = seed == null ? randomIceSeed() : (seed >>> 0);
-    layoutField(currentSeed);
+    layoutField(currentSeed, count);
     crackGroup.position.z = ICE_DRIFT.startGap;
+    crackGroup.visible = true;
     train.position.set(0, 0, 0);
     train.rotation.set(0, 0, 0);
     auroraGroup.position.set(0, 0, 0);
@@ -1426,6 +1633,7 @@ export function buildIceDrift(scene, renderer) {
   }
 
   function tick(t, dt, view = {}) {
+    const trackS = typeof view.trackS === 'number' ? view.trackS : null;
     const x = view.x || 0, z = view.z || 0, yaw = view.yaw || 0;
     const vx = view.vx || 0, vz = view.vz || 0;
     const speed = view.speed || Math.hypot(vx, vz);
@@ -1435,11 +1643,21 @@ export function buildIceDrift(scene, renderer) {
     const bob = Math.sin(t * 9 + z * 0.15) * 0.045 * Math.min(1, speed / 20);
     const pitch = view.pitch || 0;
     const roll = typeof view.roll === 'number' ? view.roll : -slip * 0.022 * Math.min(1, speed / 18);
-    train.position.set(x, 0.02 + bob - sink, z);
-    train.rotation.set(clamp(pitch + (hb ? 0.02 : 0) * Math.min(1, speed / 20), -0.09, 0.09), yaw, clamp(roll, -0.24, 0.24), 'YXZ');
-    snow.points.position.set(x, 0, z + 24);
+    if (trackS !== null) {
+      const tp = trackPoint(trackS);
+      train.position.set(tp.x, tp.y + Math.sin(t * 12.5) * 0.035, tp.z);
+      train.rotation.set(tp.pitch + Math.sin(t * 7.3) * 0.008, tp.yaw, Math.sin(t * 5.1) * 0.022, 'YXZ');
+      snow.points.position.set(tp.x, tp.y + 6, tp.z + 24);
+      auroraGroup.position.set(tp.x * 0.2, 0, tp.z - 260);
+      crackGroup.visible = false;
+    } else {
+      train.position.set(x, 0.02 + bob - sink, z);
+      train.rotation.set(clamp(pitch + (hb ? 0.02 : 0) * Math.min(1, speed / 20), -0.09, 0.09), yaw, clamp(roll, -0.24, 0.24), 'YXZ');
+      snow.points.position.set(x, 0, z + 24);
+      auroraGroup.position.set(x * 0.2, 0, z - 300);
+      crackGroup.visible = view.crackVisible !== false;
+    }
     snow.update(dt, t);
-    auroraGroup.position.set(x * 0.2, 0, z - 300);
     for (const m of auroraMats) m.uniforms.uTime.value = t;
     if (typeof view.crackZ === 'number') crackGroup.position.z = view.crackZ;
     const pulse = 1 + Math.sin(t * 2.2) * 0.06;
@@ -1450,7 +1668,7 @@ export function buildIceDrift(scene, renderer) {
 
     // Snow spray kicked up while drifting or braking.
     sprayT -= dt;
-    const emitting = speed > 10 && (hb || Math.abs(slip) > 3.5);
+    const emitting = trackS === null && speed > 10 && (hb || Math.abs(slip) > 3.5);
     if (emitting && sprayT <= 0) {
       sprayT = 0.02;
       const rx = Math.cos(yaw), rz = -Math.sin(yaw);
@@ -1483,7 +1701,8 @@ export function buildIceDrift(scene, renderer) {
   }
 
   return {
-    root, train, crack: crackGroup, finishGate, reset, tick,
+    root, train, crack: crackGroup, finishGate, reset, tick, trackPoint,
+    trackLength: TRACK_LEN,
     get holes() { return holes; },
     get seed() { return currentSeed; },
   };
