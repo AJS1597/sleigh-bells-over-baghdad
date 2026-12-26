@@ -705,9 +705,9 @@ function iceSurfaceTexture(rx, ry) {
   return tex;
 }
 
-function addIcePine(parent, x, z, s, mats) {
+function addIcePine(parent, x, z, s, mats, y = 0) {
   const g = new THREE.Group();
-  g.position.set(x, 0, z);
+  g.position.set(x, y, z);
   addCylinder(g, 0.4 * s, 0.55 * s, 2.6 * s, 5, mats.trunk, 0, 1.3 * s, 0);
   for (let i = 0; i < 3; i++) {
     const r = (3.9 - i * 0.9) * s, h = (4.5 - i * 0.35) * s, y = (2.7 + i * 2.0) * s;
@@ -945,9 +945,11 @@ export function buildIceDrift(scene, renderer) {
   });
 
   // Frozen lake surface. It starts at the foot of the mountain track (z = 0).
-  const LAKE_W = HALF * 2 + 160;
+  // The visible lake is far wider than the straight play lane.
+  const LAKE_HALF = 640;
+  const LAKE_W = LAKE_HALF * 2;
   const LAKE_START = 4;
-  const iceTex = iceSurfaceTexture(10, 29);
+  const iceTex = iceSurfaceTexture(34, 29);
   const iceMat = new THREE.MeshStandardMaterial({ map: iceTex, color: 0xdfeaf5, roughness: 0.42, metalness: 0.02, envMapIntensity: 0.55 });
   const ice = new THREE.Mesh(new THREE.PlaneGeometry(LAKE_W, LEN + 300), iceMat);
   ice.rotation.x = -Math.PI / 2;
@@ -1014,6 +1016,32 @@ export function buildIceDrift(scene, renderer) {
     return lerp(-0.7, h, shore);
   }
 
+  // Lake banks: big squished and stretched elliptical bays that bulge away
+  // from the straight play lane, so the lake reads much wider than it plays.
+  const SHORE_BASE = 10;
+  const LOBES_L = [
+    { c: -100, w: 85, amp: 95, p: 1.3 },
+    { c: -320, w: 100, amp: 120, p: 1.25 },
+    { c: -550, w: 85, amp: 85, p: 1.35 },
+    { c: -770, w: 90, amp: 110, p: 1.3 },
+    { c: -960, w: 60, amp: 55, p: 1.4 },
+  ];
+  const LOBES_R = [
+    { c: -210, w: 85, amp: 110, p: 1.3 },
+    { c: -430, w: 95, amp: 100, p: 1.3 },
+    { c: -650, w: 90, amp: 115, p: 1.25 },
+    { c: -860, w: 85, amp: 85, p: 1.35 },
+  ];
+  function shoreX(side, z) {
+    let x = HALF + SHORE_BASE + 4 * Math.sin(z * 0.011 + side * 1.7) + 2 * Math.sin(z * 0.029 + side * 0.6);
+    for (const l of (side < 0 ? LOBES_L : LOBES_R)) {
+      const u = (z - l.c) / l.w;
+      if (u > -1 && u < 1) x += l.amp * Math.pow(1 - u * u, l.p);
+    }
+    return x;
+  }
+  const bankY = (d) => (d <= 0 ? 0.04 : 3.0 * Math.pow(clamp(d / 36, 0, 1), 0.6));
+
   // Mountain terrain mesh.
   {
     const TX = 330, TZ0 = -2, TZ1 = TRACK_LEN + 160;
@@ -1042,6 +1070,45 @@ export function buildIceDrift(scene, renderer) {
     terrain.frustumCulled = false;
     terrain.userData.noCastShadow = true;
     root.add(terrain);
+  }
+
+  // Curving snow shelf that hugs every bay and hides the ice beyond the banks.
+  {
+    const Z0 = 4, Z1 = -LEN - 300, STEP = 12;
+    const DS = [0, 4, 10, 20, 36, 70, 130, 240, 420, LAKE_HALF];
+    const shelfMat = lambert(0xdfeaf8, { kind: 'snow', side: THREE.DoubleSide });
+    for (const side of [-1, 1]) {
+      const rows = Math.ceil((Z0 - Z1) / STEP) + 1;
+      const pos = new Float32Array(rows * DS.length * 3);
+      const idx = [];
+      for (let iz = 0; iz < rows; iz++) {
+        const z = Math.max(Z1, Z0 - iz * STEP);
+        const base = shoreX(side, z);
+        for (let j = 0; j < DS.length; j++) {
+          const d = DS[j];
+          const x = Math.min(LAKE_HALF, base + d);
+          const k = (iz * DS.length + j) * 3;
+          pos[k] = side * x;
+          pos[k + 1] = j === 0 ? 0.045 : bankY(d);
+          pos[k + 2] = z;
+        }
+      }
+      for (let iz = 0; iz < rows - 1; iz++) {
+        for (let j = 0; j < DS.length - 1; j++) {
+          const a = iz * DS.length + j, b = a + 1, c = a + DS.length, d2 = c + 1;
+          if (side > 0) idx.push(a, b, c, b, d2, c);
+          else idx.push(a, c, b, b, c, d2);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const shelf = new THREE.Mesh(geo, shelfMat);
+      shelf.frustumCulled = false;
+      shelf.userData.noCastShadow = true;
+      root.add(shelf);
+    }
   }
 
   // Railway: ballast bed, wooden sleepers, and two steel rails.
@@ -1120,21 +1187,53 @@ export function buildIceDrift(scene, renderer) {
   const driftMat = lambert(0xf2f8ff, { kind: 'snow' });
   const driftSpecs = [];
   const addDrift = (x, y, z, sx, sy, sz, ry, c) => driftSpecs.push({ x, y, z, sx, sy, sz, ry, c });
+  // Low plowed snow ridges mark the straight edge of the cleared lane.
+  for (const side of [-1, 1]) {
+    for (let z = 6; z > -LEN - 20; z -= 13) {
+      if (rng() < 0.2) continue;
+      const sx = 2.4 + rng() * 3, sy = 0.5 + rng() * 0.5, sz = 4.5 + rng() * 4;
+      addDrift(side * (HALF + 2 + sx * 0.7), sy * 0.25, z - rng() * 9, sx, sy, sz, rng() * Math.PI, 0.95 + rng() * 0.05);
+    }
+  }
+  // Snowy banks that follow the bays.
   for (const side of [-1, 1]) {
     for (let i = 0; i < 150; i++) {
       const z = 4 - rng() * (LEN + 274);
-      const sx = 6 + rng() * 7, sy = 1.1 + rng() * 1.9, sz = 9 + rng() * 12;
-      addDrift(side * (HALF + 8 + sx * 0.9 + rng() * 10), sy * 0.2, z, sx, sy, sz, rng() * Math.PI, 0.93 + rng() * 0.07);
+      const sx = 8 + rng() * 8, sy = 1.6 + rng() * 2.2, sz = 11 + rng() * 13;
+      const d = 6 + sx * 0.8 + rng() * 8;
+      addDrift(side * Math.min(LAKE_HALF - 20, shoreX(side, z) + d), bankY(d) + sy * 0.2, z, sx, sy, sz, rng() * Math.PI, 0.93 + rng() * 0.07);
     }
     for (let i = 0; i < 120; i++) {
       const z = 4 - rng() * (LEN + 314);
       const sx = 14 + rng() * 14, sy = 2.8 + rng() * 4.4, sz = 18 + rng() * 18;
-      addDrift(side * (HALF + 30 + sx * 0.7 + rng() * 30), sy * 0.25, z, sx, sy, sz, rng() * Math.PI, 0.88 + rng() * 0.1);
+      const d = 30 + sx * 0.7 + rng() * 30;
+      addDrift(side * Math.min(LAKE_HALF - 20, shoreX(side, z) + d), bankY(d) + sy * 0.25, z, sx, sy, sz, rng() * Math.PI, 0.88 + rng() * 0.1);
     }
     for (let i = 0; i < 80; i++) {
       const z = 4 - rng() * (LEN + 354);
       const sx = 30 + rng() * 32, sy = 8 + rng() * 13, sz = 34 + rng() * 36;
-      addDrift(side * (HALF + 60 + sx * 0.6 + rng() * 90), sy * 0.22, z, sx, sy, sz, rng() * Math.PI, 0.85 + rng() * 0.1);
+      const d = 60 + sx * 0.6 + rng() * 90;
+      addDrift(side * Math.min(LAKE_HALF - 30, shoreX(side, z) + d), bankY(d) + sy * 0.22, z, sx, sy, sz, rng() * Math.PI, 0.85 + rng() * 0.1);
+    }
+  }
+  // Small snow islands with pines out in the wide bays, outside the play lane.
+  const islands = [
+    [-1, 208, -100, 18, 12, 3.0],
+    [1, 214, -212, 20, 13, 3.2],
+    [-1, 222, -320, 22, 14, 3.4],
+    [1, 212, -432, 19, 12, 3.0],
+    [-1, 206, -552, 18, 11, 2.8],
+    [1, 214, -652, 20, 13, 3.2],
+    [-1, 216, -772, 20, 13, 3.2],
+    [1, 210, -862, 18, 12, 3.0],
+  ];
+  for (const [side, ax, z, rx, rz, h] of islands) {
+    const cx = side * ax;
+    addDrift(cx, h * 0.32, z, rx, h, rz, rng() * Math.PI, 0.96);
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI * 2 + rng() * 1.2;
+      const rr = 0.45 + rng() * 0.2;
+      addDrift(cx + Math.cos(a) * rx * rr, h * 0.24, z + Math.sin(a) * rz * rr, rx * 0.5, h * 0.72, rz * 0.52, rng() * Math.PI, 0.93 + rng() * 0.05);
     }
   }
   // Far snow hills behind the North Pole.
@@ -1195,7 +1294,8 @@ export function buildIceDrift(scene, renderer) {
         const wave = 1 + 0.26 * Math.sin(z * 0.028 + side * 1.5 + row.off * 0.11) + 0.14 * Math.sin(z * 0.009 + row.off * 0.05);
         const s = (row.lo + rng() * (row.hi - row.lo)) * wave;
         const off = row.off + (rng() - 0.5) * row.step * 0.7;
-        addTree(side * (HALF + off), z + (rng() - 0.5) * row.step * 0.8, s);
+        const tz = z + (rng() - 0.5) * row.step * 0.8;
+        addTree(side * (shoreX(side, tz) + off), tz, s, bankY(off));
       }
     }
   }
@@ -1235,7 +1335,17 @@ export function buildIceDrift(scene, renderer) {
     const x = (rng() * 2 - 1) * 300;
     const z = -LEN - 118 - rng() * 140;
     if (Math.abs(x) < 130 && z > -LEN - 195) continue;
-    addTree(x, z, (2.0 + rng() * 1.1) * (1.12 + 0.22 * Math.sin(x * 0.03 + z * 0.02)));
+    const sd = Math.max(0, Math.abs(x) - shoreX(x < 0 ? -1 : 1, z));
+    addTree(x, z, (2.0 + rng() * 1.1) * (1.12 + 0.22 * Math.sin(x * 0.03 + z * 0.02)), bankY(sd));
+  }
+  // Pines on the small snow islands out in the bays.
+  for (const [side, ax, z, rx, rz, h] of islands) {
+    const cx = side * ax;
+    const n = 3 + Math.floor(rng() * 3);
+    for (let k = 0; k < n; k++) {
+      const a = rng() * Math.PI * 2, rr = rng() * 0.42;
+      addTree(cx + Math.cos(a) * rx * rr, z + Math.sin(a) * rz * rr, 1.1 + rng() * 0.8, h * 0.98);
+    }
   }
   const treeCount = treeSpecs.length;
   const trunkGeo = new THREE.CylinderGeometry(0.4, 0.55, 1, 5);
@@ -1282,12 +1392,14 @@ export function buildIceDrift(scene, renderer) {
   for (let i = 0; i < 16; i++) {
     const side = i % 2 ? 1 : -1;
     const z = -55 - i * 70;
-    const x = side * (HALF + 6.5);
-    addCylinder(root, 0.2, 0.3, 7.2, 6, postMat, x, 3.6, z);
-    addSphere(root, 0.55, lampMat, x, 7.4, z, 1, 1, 1, 7);
+    const d = 6;
+    const x = side * (shoreX(side, z) + d);
+    const base = bankY(d);
+    addCylinder(root, 0.2, 0.3, 7.2, 6, postMat, x, base + 3.6, z);
+    addSphere(root, 0.55, lampMat, x, base + 7.4, z, 1, 1, 1, 7);
     if (i % 2 === 0) {
       const glow = glowSprite('#ffdf9e', 4.5, 'ice-post');
-      glow.position.set(x, 7.4, z);
+      glow.position.set(x, base + 7.4, z);
       root.add(glow);
     }
   }
@@ -1365,10 +1477,10 @@ export function buildIceDrift(scene, renderer) {
   crackGroup.add(foam);
   const edgeGeo = new THREE.BoxGeometry(1, 1, 1);
   const edgeMat = lambert(0xe4f3ff, { roughness: 0.18, emissive: 0x234b6d, emissiveIntensity: 0.4 });
-  const edgeCount = 230;
+  const edgeCount = 560;
   const crackEdge = new THREE.InstancedMesh(edgeGeo, edgeMat, edgeCount);
   for (let i = 0; i < edgeCount; i++) {
-    const floe = i >= 150;
+    const floe = i >= 360;
     const x = (rng() - 0.5) * (LAKE_W - 12);
     const zz = floe ? 1.5 + rng() * 5 : (rng() - 0.5) * 3.0;
     dummy.position.set(x, floe ? 0.07 : 0.18 + rng() * 0.45, zz);
@@ -1378,9 +1490,9 @@ export function buildIceDrift(scene, renderer) {
     crackEdge.setMatrixAt(i, dummy.matrix);
   }
   crackGroup.add(crackEdge);
-  for (let i = -10; i <= 10; i++) {
+  for (let i = -16; i <= 16; i++) {
     const sp = glowSprite('#a8dcff', 7, 'ice-crack');
-    sp.position.set(i * (LAKE_W / 22), 1.3, 0.6);
+    sp.position.set(i * (LAKE_W / 34), 1.3, 0.6);
     crackGroup.add(sp);
   }
 
@@ -1581,18 +1693,27 @@ export function buildIceDrift(scene, renderer) {
   plazaLight.position.set(0, 14, -38);
   finishGate.add(plazaLight);
 
-  for (const [x, z, s] of [[-HALF - 12, -LEN - 30, 1.25], [HALF + 13, -LEN - 36, 1.4], [-HALF - 16, -LEN - 95, 1.5], [HALF + 18, -LEN - 90, 1.6], [-HALF - 34, -LEN - 60, 1.5], [HALF + 36, -LEN - 55, 1.45]]) {
-    addIcePine(root, x, z, s, pineMats);
+  for (const [side, z, s, off] of [[-1, -LEN - 30, 1.25, 10], [1, -LEN - 36, 1.4, 8], [-1, -LEN - 95, 1.5, 10], [1, -LEN - 90, 1.6, 8], [-1, -LEN - 60, 1.5, 14], [1, -LEN - 55, 1.45, 12]]) {
+    addIcePine(root, side * (shoreX(side, z) + off), z, s, pineMats, bankY(off));
   }
   const giftCols = [0xd62828, 0x1f8a4c, 0x2f6fd0, 0xf2c14e, 0xe07a2f];
   for (let i = 0; i < 22; i++) {
     const nearVillage = i >= 10;
     const side = i % 2 ? 1 : -1;
     const w = 2.2 + rng() * 2.2, h = 2.0 + rng() * 2.2;
-    const x = nearVillage ? side * (34 + rng() * 34) : side * (HALF + 7 + rng() * 6);
-    const z = nearVillage ? -LEN - 14 - rng() * 70 : -LEN - 12 - rng() * 22;
-    addBox(root, w, h, w, lambert(giftCols[i % giftCols.length], { roughness: 0.5 }), x, h / 2, z, rng());
-    addBox(root, w + 0.12, h + 0.12, 0.35, goldMat, x, h / 2, z, rng());
+    let x, z, gy;
+    if (nearVillage) {
+      x = side * (34 + rng() * 34);
+      z = -LEN - 14 - rng() * 70;
+      gy = 0;
+    } else {
+      z = -LEN - 12 - rng() * 22;
+      const d = 5 + rng() * 6;
+      x = side * (shoreX(side, z) + d);
+      gy = bankY(d);
+    }
+    addBox(root, w, h, w, lambert(giftCols[i % giftCols.length], { roughness: 0.5 }), x, gy + h / 2, z, rng());
+    addBox(root, w + 0.12, h + 0.12, 0.35, goldMat, x, gy + h / 2, z, rng());
   }
 
   const train = buildIceTrain();
