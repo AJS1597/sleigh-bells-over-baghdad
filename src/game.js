@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import {
   CITIES, CITY_ORDER, FLIGHT, WEAPONS, REINDEER, TOTAL_SPEED_WEIGHT, TOTAL_STEER_WEIGHT,
   ENEMIES, DOGFIGHT, HOMING, SCORING, RADIO, SETTINGS_DEFAULTS, ICE_DRIFT, TRAIN_RADIO, DOME_CINE,
-  HANGAR,
+  HANGAR, FINALE,
 } from './config.js';
 import { UI } from './ui.js';
 import { AudioEngine } from './audio.js';
 import {
-  buildNorthPole, buildBifrost, buildCity, buildIceDrift, buildHangar, disposeScene, CITY_LAYOUTS,
+  buildNorthPole, buildBifrost, buildCity, buildIceDrift, buildHangar, buildFinale, disposeScene, CITY_LAYOUTS,
 } from './world.js';
 import { RenderPipeline } from './render.js';
 import * as Models from './models.js';
@@ -33,7 +33,12 @@ const KONAMI_BASE = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft'
 const KONAMI_SEQ = [...KONAMI_BASE, 'KeyB', 'KeyA'];
 // Dev/testing variant: B and A are swapped at the end, so the ice drift run can be triggered on its own.
 const KONAMI_SWAP_SEQ = [...KONAMI_BASE, 'KeyA', 'KeyB'];
+// Testing variant: the whole Konami code entered backwards plays the finale on the title screen.
+const KONAMI_REVERSE_SEQ = [...KONAMI_SEQ].reverse();
 const ICE_MIST = { color: new THREE.Color(0xa8bcd8), near: 5, far: 105, strength: 0.92 };
+const FINALE_SKY_X = [-104, 0, 104];
+const FINALE_FLAG_POS = { x: 0, y: 80, z: -58 };
+const FINALE_STAR_POS = { x: 0, y: 82, z: -66 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -73,6 +78,7 @@ function defaultSave() {
     best: {},
     campaignComplete: false,
     launchSeen: false,
+    trainWon: false,
     settings: { ...SETTINGS_DEFAULTS },
   };
 }
@@ -98,6 +104,7 @@ function sanitizeSave(raw) {
   s.settings.invertY = !!s.settings.invertY;
   s.campaignComplete = !!s.campaignComplete;
   s.launchSeen = !!s.launchSeen;
+  s.trainWon = !!s.trainWon;
   // Keep unlocks consistent with completed cities.
   if (s.completed.baghdad) s.unlocked.fallujah = true;
   if (s.completed.fallujah) s.unlocked.telAviv = true;
@@ -248,11 +255,15 @@ export class Game {
     this.secretTunnel = false;
     this.konamiStep = 0;
     this.konamiSwapStep = 0;
+    this.konamiRevStep = 0;
     this.konamiUnlocked = false;
     this.iceNextCity = null;
     this.ice = null;
     this.hangar = null;
     this.hangarWorld = null;
+    this.finale = null;
+    this.finaleWorld = null;
+    this.fin = null;
     this.domeCine = null;
     this.trainBonus = 0;
     this.trainBonusCity = null;
@@ -453,10 +464,17 @@ export class Game {
     if (this.state !== 'title' || this.ui.currentScreen !== 'title') {
       this.konamiStep = 0;
       this.konamiSwapStep = 0;
+      this.konamiRevStep = 0;
       return;
     }
     this.trackKonamiCode(code, KONAMI_SEQ, 'konamiStep', () => this.onKonamiComplete());
     this.trackKonamiCode(code, KONAMI_SWAP_SEQ, 'konamiSwapStep', () => this.onKonamiSwapComplete());
+    this.trackKonamiCode(code, KONAMI_REVERSE_SEQ, 'konamiRevStep', () => this.onKonamiReverseComplete());
+  }
+
+  onKonamiReverseComplete() {
+    if (this.state !== 'title' || this.transitioning) return;
+    this.startFinale({ from: 'title', test: true });
   }
 
   onKonamiComplete() {
@@ -631,8 +649,14 @@ export class Game {
     this.domeCine = null;
     this.hangar = null;
     this.hangarWorld = null;
-    this.hangar = null;
-    this.hangarWorld = null;
+    this.finale = null;
+    this.finaleWorld = null;
+    this.fin = null;
+    if (this.ui && this.ui.fadeEl) {
+      this.ui.fadeEl.style.background = '#070910';
+      this.ui.fadeEl.style.transitionDuration = '0ms';
+      this.ui.fadeEl.classList.remove('visible');
+    }
     this.ui.clearCine();
     this.ui.hideMenus();
     this.ui.showHUD(false);
@@ -1046,6 +1070,319 @@ export class Game {
     this.launchSteer.y = 0;
     this.transitioning = false;
     await this.ui.fadeTo(0, 240);
+  }
+
+  // -------------------------------------------------------------------------
+  // Campaign finale: three flags become the Middle Pole, the storm breaks
+  // into the Christmas star, then FIN and back to the title screen.
+  // -------------------------------------------------------------------------
+
+  async startFinale({ from = 'win' } = {}) {
+    if (this.transitioning) return;
+    this.transitioning = true;
+    this.state = 'transition';
+    this.exitLock();
+    this.lockRequired = false;
+    this.ui.hideMenus();
+    this.ui.showHUD(false);
+    this.ui.showIceHud(false);
+    this.ui.clearCine();
+    document.body.classList.remove('playing');
+    this.audio.setPaused(false);
+    this.audio.setMissileProximity(0);
+    this.ensureAudio();
+    const fadeEl = this.ui.fadeEl;
+    fadeEl.style.background = '#070910';
+    await this.ui.fadeTo(1, 420);
+    if (this.state !== 'transition') {
+      this.transitioning = false;
+      return;
+    }
+    this.clearGameplay();
+    this.clearScene();
+    this.setupFinale({ from });
+    this.state = 'finale';
+    this.transitioning = false;
+    this.ensureAudio();
+    this.audio.playMusic('title', 'carolOfTheBells');
+    await this.ui.fadeTo(0, 520);
+  }
+
+  setupFinale({ from = 'win' } = {}) {
+    this.northPole = null;
+    this.rig = null;
+    this.cityWorld = null;
+    this.bifrost = null;
+    this.hangarWorld = null;
+    const trainWon = !!this.save.trainWon;
+    const lines = [];
+    for (const entry of FINALE.script) {
+      const text = entry.resupply ? `${trainWon ? entry.resupply : ''}${entry.text}` : entry.text;
+      const cueWords = entry.cities ? CITY_ORDER.map((id) => CITIES[id].name) : null;
+      const speech = this.audio.radioSpeech(text, cueWords, true);
+      let duration = speech.duration || Math.max(2.0, text.length / 24);
+      let cues = speech.cues || {};
+      if (!speech.duration) {
+        cues = {};
+        for (const word of (cueWords || [])) {
+          const idx = text.indexOf(word);
+          if (idx >= 0) cues[word] = duration * (idx + word.length * 0.5) / text.length;
+        }
+      }
+      lines.push({ id: entry.id, text, cues, duration, start: 0, end: 0, extra: entry.extra || 0, spoken: false });
+    }
+    let cursor = FINALE.firstLineAt;
+    for (const line of lines) {
+      line.start = cursor;
+      line.end = cursor + line.duration;
+      cursor = line.end + FINALE.captionHold + 0.38 + FINALE.lineGap + line.extra;
+    }
+    const byId = Object.fromEntries(lines.map((l) => [l.id, l]));
+    const beatAfter = (line) => line.end + FINALE.captionHold + 0.38 + FINALE.lineGap;
+    const hotspots = byId.hotspots;
+    const flagRevealAt = ['baghdad', 'fallujah', 'telAviv'].map((id) => {
+      const name = CITIES[id].name;
+      const cue = hotspots && hotspots.cues && hotspots.cues[name];
+      return hotspots.start + (cue !== undefined ? cue : 0.25);
+    });
+    const standBy = byId.standBy;
+    const mergeAt = beatAfter(standBy) + 0.12;
+    const mergeDur = 0.95;
+    const firstBase = byId.firstBase;
+    const cloudAt = beatAfter(firstBase);
+    const cloudDur = 1.25;
+    const burstAt = cloudAt + cloudDur;
+    const homeLine = byId.home;
+    const skylineAt = homeLine.start - 0.55;
+    const homeAt = beatAfter(homeLine) + FINALE.homeDelay;
+    const homeDur = FINALE.homeTime;
+    const timeline = {
+      flagRevealAt,
+      fadeBlackAt: standBy.start,
+      fadeBlackDur: 1.35,
+      mergeAt, mergeDur,
+      revealAt: byId.finally.start,
+      cloudAt, cloudDur, burstAt,
+      skylineAt, skylineStagger: 0.62, skylineDur: 0.55,
+      homeAt, homeDur,
+      endAt: homeAt + homeDur,
+    };
+    this.finaleWorld = buildFinale(this.scene, this.renderer, timeline);
+    this.root = this.finaleWorld.root;
+    this.setCameraFov(50);
+    this.ensureAudio();
+    this.finale = {
+      t: 0, from, lines, timeline, trainWon,
+      ending: false, duration: timeline.endAt,
+      events: { reveal: false, burst: false, skyline: [false, false, false], home: false },
+      sparkleT: 0, homeSparkT: 0,
+    };
+    this.updateFinale(0);
+  }
+
+  updateFinale(dt) {
+    const f = this.finale;
+    if (!f || !this.finaleWorld) return;
+    if (dt > 0) f.t += dt;
+    const t = f.t;
+    const tl = f.timeline;
+    const fast = !!this._fastAdvance;
+
+    // Scheduled elf radio lines, one caption at a time.
+    for (const line of f.lines) {
+      if (!line.spoken && t >= line.start) {
+        line.spoken = true;
+        if (!fast) this.audio.radioSpeech(line.text, null, false);
+        this.ui.showCineRadio(line.text, line.duration, FINALE.captionHold);
+      }
+    }
+
+    if (!fast) {
+      if (!f.events.reveal && t >= tl.revealAt) {
+        f.events.reveal = true;
+        this.audio.finaleReveal();
+        this.spawnFlash(new THREE.Vector3(FINALE_FLAG_POS.x, FINALE_FLAG_POS.y, FINALE_FLAG_POS.z + 2), 0xfff2c8, 92, 0.75);
+        this.spawnBurst(new THREE.Vector3(FINALE_FLAG_POS.x, FINALE_FLAG_POS.y, FINALE_FLAG_POS.z + 2), [0xfff6d8, 0xffd166, 0xffffff, 0x9fd0ff], 48, { speed: 46, size: 2.0, life: 1.5, gravity: 3, up: 5, drag: 0.5 });
+      }
+      if (!f.events.burst && t >= tl.burstAt) {
+        f.events.burst = true;
+        this.audio.finaleBurst();
+        this.audio.playMusic('victory', 'jingleBells');
+        this.spawnFlash(new THREE.Vector3(FINALE_STAR_POS.x, FINALE_STAR_POS.y, FINALE_STAR_POS.z), 0xffffff, 170, 0.95);
+        this.spawnBurst(new THREE.Vector3(FINALE_STAR_POS.x, FINALE_STAR_POS.y, FINALE_STAR_POS.z), [0xffffff, 0xffd166, 0x9fd0ff, 0xb388ff, 0xff8fb1], 90, { speed: 72, size: 2.6, life: 2.2, gravity: 4, up: 10, drag: 0.45 });
+        this.spawnBurst(new THREE.Vector3(FINALE_STAR_POS.x, FINALE_STAR_POS.y, FINALE_STAR_POS.z), [0xfff3cf, 0xffffff], 36, { speed: 26, size: 3.2, life: 2.6, gravity: 0.6, up: 14, drag: 0.8 });
+      }
+      for (let i = 0; i < 3; i++) {
+        if (!f.events.skyline[i] && t >= tl.skylineAt + i * tl.skylineStagger) {
+          f.events.skyline[i] = true;
+          this.audio.slideDing();
+          const x = FINALE_SKY_X[i];
+          this.spawnFlash(new THREE.Vector3(x, 16, -146), 0xffd98a, 58, 0.65);
+          this.spawnBurst(new THREE.Vector3(x, 18, -144), [0xffe7b0, 0xffffff, 0xbfe0ff], 20, { speed: 32, size: 1.9, life: 1.5, gravity: 1, up: 12, drag: 0.5 });
+        }
+      }
+      if (!f.events.home && t >= tl.homeAt) {
+        f.events.home = true;
+        this.audio.playMusic('bifrost', 'jingleBells');
+      }
+      // Sparkles around the star while it hangs in the sky.
+      if (f.events.burst && t >= tl.burstAt && t < tl.homeAt) {
+        f.sparkleT -= dt;
+        if (f.sparkleT <= 0) {
+          f.sparkleT = 0.12;
+          const a = Math.random() * Math.PI * 2;
+          const rr = 14 + Math.random() * 22;
+          const cols = [0xfff3cf, 0xffd166, 0xffffff, 0x9fd0ff];
+          this.spawnParticle(new THREE.Vector3(FINALE_STAR_POS.x + Math.cos(a) * rr, FINALE_STAR_POS.y + Math.sin(a) * rr * 0.7, FINALE_STAR_POS.z + 2 + rand(-6, 6)), cols[(Math.random() * cols.length) | 0], 1.5, 1.4, 2.2, { grav: -1.5, up: 2, drag: 0.4 });
+        }
+      }
+      // Sleigh trail while climbing home.
+      if (t >= tl.homeAt && t < tl.homeAt + tl.homeDur * 0.8) {
+        f.homeSparkT -= dt;
+        const st = this.finaleWorld.getState();
+        if (st.rig.visible && f.homeSparkT <= 0) {
+          f.homeSparkT = 0.045;
+          const cols = [0xfff3cf, 0xffd166, 0xffffff, 0xff8fb1, 0x9fd0ff];
+          this.spawnParticle(new THREE.Vector3(st.rig.x + rand(-2.5, 2.5), st.rig.y - 1 + rand(-1.5, 1.5), st.rig.z + 3 + rand(0, 4)), cols[(Math.random() * cols.length) | 0], 1.7, 1.2, 2.6, { grav: 0.6, up: 1, drag: 0.5 });
+        }
+      }
+    } else {
+      if (!f.events.reveal && t >= tl.revealAt) f.events.reveal = true;
+      if (!f.events.burst && t >= tl.burstAt) f.events.burst = true;
+      for (let i = 0; i < 3; i++) if (!f.events.skyline[i] && t >= tl.skylineAt + i * tl.skylineStagger) f.events.skyline[i] = true;
+      if (!f.events.home && t >= tl.homeAt) f.events.home = true;
+    }
+
+    this.updateFinaleCamera(f, t);
+    this.finaleWorld.tick(t, dt, this.camera);
+    this.updateParticles(dt);
+    this.updateFlashes(dt);
+    const atmo = this.scene.userData.atmosphere;
+    if (atmo) atmo.localFog = 0;
+
+    if (t >= tl.endAt && !f.ending) {
+      f.ending = true;
+      this.finishFinaleCutscene();
+    }
+  }
+
+  updateFinaleCamera(f, t) {
+    const tl = f.timeline;
+    const hotspotsStart = f.lines[1] ? f.lines[1].start : 5;
+    const keys = [
+      { t: 0, cam: [0, 30, 112], look: [0, 34, -150], fov: 50 },
+      { t: Math.max(1.4, hotspotsStart - 0.9), cam: [0, 33, 104], look: [0, 44, -130], fov: 50 },
+      { t: hotspotsStart + 0.8, cam: [0, 35, 97], look: [0, 58, -94], fov: 50 },
+      { t: tl.revealAt, cam: [0, 36, 93], look: [0, 59, -92], fov: 50 },
+      { t: tl.cloudAt, cam: [0, 39, 88], look: [0, 66, -86], fov: 51 },
+      { t: tl.burstAt + 1.0, cam: [0, 36, 86], look: [0, 56, -104], fov: 52 },
+      { t: tl.homeAt, cam: [0, 39, 92], look: [0, 60, -100], fov: 52 },
+      { t: tl.endAt, cam: [0, 47, 108], look: [0, 70, -84], fov: 58 },
+    ];
+    let a = keys[0], b = keys[keys.length - 1];
+    for (let i = 0; i < keys.length - 1; i++) {
+      if (t >= keys[i].t && t <= keys[i + 1].t) { a = keys[i]; b = keys[i + 1]; break; }
+    }
+    const span = Math.max(0.0001, b.t - a.t);
+    const u = clamp((t - a.t) / span, 0, 1);
+    const e = u * u * (3 - 2 * u);
+    const cx = lerp(a.cam[0], b.cam[0], e) + Math.sin(t * 0.23) * 0.5;
+    const cy = lerp(a.cam[1], b.cam[1], e) + Math.sin(t * 0.41) * 0.25;
+    const cz = lerp(a.cam[2], b.cam[2], e);
+    const lx = lerp(a.look[0], b.look[0], e);
+    const ly = lerp(a.look[1], b.look[1], e);
+    const lz = lerp(a.look[2], b.look[2], e);
+    let shakeX = 0, shakeY = 0;
+    if (t >= tl.burstAt) {
+      const bt = t - tl.burstAt;
+      const shake = 2.4 * Math.exp(-bt * 2.6) + 0.35 * Math.exp(-bt * 0.8);
+      shakeX = Math.sin(t * 41) * shake;
+      shakeY = Math.sin(t * 47 + 1.3) * shake * 0.7;
+    }
+    this.setCameraFov(lerp(a.fov, b.fov, e));
+    this.camera.position.set(cx + shakeX, cy + shakeY, cz);
+    this.camera.lookAt(lx, ly, lz);
+    this.camera.rotateZ(Math.sin(t * 0.5) * 0.004);
+    this.camera.updateMatrixWorld(true);
+  }
+
+  async finishFinaleCutscene() {
+    const f = this.finale;
+    if (!f || this.state !== 'finale' || this.transitioning) return;
+    this.transitioning = true;
+    const fadeEl = this.ui.fadeEl;
+    fadeEl.style.background = '#fffdf4';
+    await this.ui.fadeTo(1, 650);
+    if (this.state !== 'finale' || this.finale !== f) {
+      fadeEl.style.background = '#070910';
+      this.transitioning = false;
+      return;
+    }
+    this.audio.stopMusic(0.4);
+    this.ui.clearCine();
+    this.clearGameplay();
+    this.clearScene();
+    fadeEl.style.background = '#070910';
+    fadeEl.style.transitionDuration = '0ms';
+    fadeEl.classList.remove('visible');
+    this.setupFin();
+    this.state = 'fin';
+    this.transitioning = false;
+  }
+
+  setupFin() {
+    this.northPole = null;
+    this.cityWorld = null;
+    this.bifrost = null;
+    this.rig = null;
+    this.hangarWorld = buildHangar(this.scene, this.renderer);
+    this.root = this.hangarWorld.root;
+    this.hangarWorld.setProjector(true);
+    this.hangarWorld.setSlide('fin');
+    this.setCameraFov(42);
+    this.ui.clearCine();
+    this.audio.playMusic('result', 'jingleBells');
+    this.fin = { t: 0, hold: FINALE.finHold, ending: false };
+    this.updateFin(0);
+  }
+
+  updateFin(dt) {
+    const fin = this.fin;
+    if (!fin || !this.hangarWorld) return;
+    if (dt > 0) fin.t += dt;
+    const A = this.hangarWorld.anchors;
+    const t = fin.t;
+    this.camera.position.set(A.seat[0] + Math.sin(t * 0.62) * 0.008, A.seat[1] + 0.14 + Math.sin(t * 1.55) * 0.01, A.seat[2] + 0.04);
+    this.camera.lookAt(A.screen[0], A.screen[1] + 0.04, A.screen[2]);
+    this.camera.updateMatrixWorld(true);
+    const atmo = this.scene.userData.atmosphere;
+    if (atmo) atmo.localFog = 0;
+    this.hangarWorld.tick(this.time, dt, {});
+    if (fin.t >= fin.hold && !fin.ending) {
+      fin.ending = true;
+      this.finishFin();
+    }
+  }
+
+  async finishFin() {
+    const fin = this.fin;
+    if (!fin || this.state !== 'fin' || this.fin !== fin || this.transitioning) return;
+    this.transitioning = true;
+    await this.ui.fadeTo(1, FINALE.finFade * 1000);
+    if (this.state !== 'fin' || this.fin !== fin) {
+      this.transitioning = false;
+      return;
+    }
+    this.clearGameplay();
+    this.returnToTitleMenu();
+    // Hold the black frame over the new title scene, then fade it in.
+    const fadeEl = this.ui.fadeEl;
+    fadeEl.style.background = '#070910';
+    fadeEl.style.transitionDuration = '0ms';
+    fadeEl.classList.add('visible');
+    void fadeEl.offsetWidth;
+    await this.ui.fadeTo(0, 420);
+    this.transitioning = false;
   }
 
   setupLaunch() {
@@ -1560,6 +1897,10 @@ export class Game {
     ice.phase = 'won';
     ice.finishT = 0;
     ice.bonus = this.computeTrainBonus(ice.time, ice.stage);
+    if (!this.save.trainWon) {
+      this.save.trainWon = true;
+      this.saveGame();
+    }
     this.keys.clear();
     document.body.classList.remove('playing');
     this.ui.showIceHud(false);
@@ -1889,6 +2230,9 @@ export class Game {
     this.ice = null;
     this.hangar = null;
     this.hangarWorld = null;
+    this.finale = null;
+    this.finaleWorld = null;
+    this.fin = null;
     this.domeCine = null;
     this.root = null;
     this.depart = null;
@@ -1916,6 +2260,9 @@ export class Game {
     this.domeCine = null;
     this.hangar = null;
     this.hangarWorld = null;
+    this.finale = null;
+    this.finaleWorld = null;
+    this.fin = null;
     this.radioQueue = [];
     this.radioBusyUntil = 0;
     this.hitMeshes = [];
@@ -3334,6 +3681,7 @@ export class Game {
     }
     if (this.city.id === 'telAviv') this.save.campaignComplete = true;
     this.saveGame();
+    if (this.city.id === 'telAviv') this.startFinale({ from: 'win' });
   }
 
   updateVictory(dt) {
@@ -4745,6 +5093,10 @@ export class Game {
       this.updateDepart(dt);
     } else if (st === 'hangar') {
       this.updateHangar(dt);
+    } else if (st === 'finale') {
+      this.updateFinale(dt);
+    } else if (st === 'fin') {
+      this.updateFin(dt);
     } else if (st === 'dome') {
       this.updateDomeCine(dt);
     } else if (st === 'victory') {
@@ -4766,7 +5118,7 @@ export class Game {
     this.audio.update(dt, { active, flight01 });
     const st2 = this.state;
     const sceneExtent = this.scene.userData.shadowExtent || 115;
-    const extent = st2 === 'brief' ? 230 : st2 === 'result' ? 150 : st2 === 'playing' || st2 === 'paused' || st2 === 'dome' ? 115 : st2 === 'launch' ? 120 : st2 === 'hangar' ? 80 : 100;
+    const extent = st2 === 'brief' ? 230 : st2 === 'result' ? 150 : st2 === 'playing' || st2 === 'paused' || st2 === 'dome' ? 115 : st2 === 'launch' ? 120 : st2 === 'hangar' || st2 === 'fin' ? 80 : st2 === 'finale' ? 120 : 100;
     this.pipeline.render(this.scene, this.camera, {
       dt,
       shadowExtent: st2 === 'brief' ? 230 : Math.min(sceneExtent, extent),
@@ -4906,7 +5258,53 @@ export class Game {
         }
         return g.debugState();
       },
+      startFinale(opts = {}) { return g.debugStartFinale(opts); },
+      advanceFinale(seconds = 1) {
+        g._fastAdvance = true;
+        let remaining = Math.max(0, Math.min(120, seconds));
+        while (remaining > 1e-6 && g.state === 'finale' && g.finale && !g.finale.ending) {
+          const step = Math.min(FIXED, remaining);
+          g.updateFinale(step);
+          remaining -= step;
+        }
+        g._fastAdvance = false;
+        return g.debugState();
+      },
+      advanceFin(seconds = 1) {
+        let remaining = Math.max(0, Math.min(60, seconds));
+        while (remaining > 1e-6 && g.state === 'fin' && g.fin && !g.fin.ending) {
+          const step = Math.min(FIXED, remaining);
+          g.updateFin(step);
+          remaining -= step;
+        }
+        return g.debugState();
+      },
     });
+  }
+
+  debugStartFinale(opts = {}) {
+    if (this.state === 'transition') return this.debugState();
+    this.debugMode = true;
+    this.lockRequired = false;
+    this.exitLock();
+    this.transitioning = false;
+    this.ui.fadeEl.style.background = '#070910';
+    this.ui.fadeEl.style.transitionDuration = '0ms';
+    this.ui.fadeEl.classList.remove('visible');
+    this.ui.hideMenus();
+    this.ui.showHUD(false);
+    this.ui.showIceHud(false);
+    document.body.classList.remove('playing');
+    this.audio.setPaused(false);
+    this.audio.setMissileProximity(0);
+    this.audio.init();
+    this.clearGameplay();
+    this.clearScene();
+    this.setupFinale({ from: opts.from || 'debug' });
+    this.state = 'finale';
+    this.ensureAudio();
+    this.audio.playMusic('title', 'carolOfTheBells');
+    return this.debugState();
   }
 
   debugStartDomeCutscene() {
@@ -5231,6 +5629,15 @@ export class Game {
         shown: { ...this.hangar.shown }, ending: this.hangar.ending,
       } : null,
       hangarSlide: this.hangarWorld ? this.hangarWorld.getSlideState() : null,
+      finale: this.finale ? {
+        t: this.finale.t, duration: this.finale.duration, from: this.finale.from,
+        trainWon: this.finale.trainWon, ending: this.finale.ending,
+        lines: this.finale.lines.map((l) => ({ id: l.id, text: l.text, start: l.start, duration: l.duration })),
+        timeline: { ...this.finale.timeline, flagRevealAt: [...this.finale.timeline.flagRevealAt] },
+        events: { reveal: this.finale.events.reveal, burst: this.finale.events.burst, skyline: [...this.finale.events.skyline], home: this.finale.events.home },
+        world: this.finaleWorld ? this.finaleWorld.getState() : null,
+      } : null,
+      fin: this.fin ? { t: this.fin.t, hold: this.fin.hold, ending: this.fin.ending } : null,
       cineRadio: this.ui.cineRadioEl ? this.ui.cineRadioEl.textContent : '',
       cineRadioVisible: this.ui.cineRadioEl ? this.ui.cineRadioEl.classList.contains('visible') : false,
       result: this.resultData ? {
@@ -5239,7 +5646,7 @@ export class Game {
       } : null,
       save: {
         completed: { ...this.save.completed }, unlocked: { ...this.save.unlocked },
-        campaignComplete: this.save.campaignComplete, launchSeen: this.save.launchSeen, best: { ...this.save.best },
+        campaignComplete: this.save.campaignComplete, launchSeen: this.save.launchSeen, trainWon: this.save.trainWon, best: { ...this.save.best },
         settings: { ...this.settings },
       },
     };

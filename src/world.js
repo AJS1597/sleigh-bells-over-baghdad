@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { REINDEER, ICE_DRIFT, DOME_CINE, CITIES, CITY_ORDER, drawFlagCanvas } from './config.js';
+import { REINDEER, ICE_DRIFT, DOME_CINE, CITIES, CITY_ORDER, drawFlagCanvas, drawSnowflake } from './config.js';
 import {
   lambert, basic, addBox, addSphere, addCylinder, cylinderBetween, createPlayerRig,
   addFlagPole, glowSprite, createSnowGlobe, flagMaterial, flagTexture, createHouseModel,
@@ -2104,6 +2104,71 @@ export function buildHangar(scene, renderer) {
     sctx.fillRect(0, 0, HANGAR_SLIDE_W, HANGAR_SLIDE_H);
   }
 
+  function drawFinSlide() {
+    sctx.fillStyle = '#050505';
+    sctx.fillRect(0, 0, HANGAR_SLIDE_W, HANGAR_SLIDE_H);
+    // Worn film vignette.
+    const vig = sctx.createRadialGradient(640, 360, 140, 640, 360, 780);
+    vig.addColorStop(0, 'rgba(70,58,40,0.22)');
+    vig.addColorStop(0.55, 'rgba(20,16,10,0.02)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.72)');
+    sctx.fillStyle = vig;
+    sctx.fillRect(0, 0, HANGAR_SLIDE_W, HANGAR_SLIDE_H);
+    // Old playbill frame.
+    sctx.strokeStyle = 'rgba(238,224,188,0.72)';
+    sctx.lineWidth = 4;
+    sctx.strokeRect(64, 64, HANGAR_SLIDE_W - 128, HANGAR_SLIDE_H - 128);
+    sctx.strokeStyle = 'rgba(238,224,188,0.32)';
+    sctx.lineWidth = 1.5;
+    sctx.strokeRect(80, 80, HANGAR_SLIDE_W - 160, HANGAR_SLIDE_H - 160);
+    // FIN in an old-style serif with wide letter spacing.
+    sctx.font = 'italic 700 216px "Palatino Linotype", "Book Antiqua", "URW Palladio L", Georgia, "Times New Roman", serif';
+    sctx.textAlign = 'center';
+    sctx.textBaseline = 'middle';
+    const glyphs = ['F', 'I', 'N'];
+    const gap = 46;
+    const widths = glyphs.map((ch) => sctx.measureText(ch).width);
+    const total = widths.reduce((a, b) => a + b, 0) + gap * (glyphs.length - 1);
+    let gx = 640 - total / 2;
+    for (let i = 0; i < glyphs.length; i++) {
+      const cx = gx + widths[i] / 2;
+      sctx.fillStyle = 'rgba(0,0,0,0.55)';
+      sctx.fillText(glyphs[i], cx + 5, 360 + 6);
+      sctx.fillStyle = '#f2e5c5';
+      sctx.fillText(glyphs[i], cx, 360);
+      gx += widths[i] + gap;
+    }
+    // Flourishes either side and a rule below.
+    sctx.strokeStyle = 'rgba(238,224,188,0.7)';
+    sctx.lineWidth = 3;
+    sctx.beginPath();
+    sctx.moveTo(190, 360); sctx.lineTo(345, 360);
+    sctx.moveTo(935, 360); sctx.lineTo(1090, 360);
+    sctx.stroke();
+    sctx.fillStyle = '#f2e5c5';
+    for (const [dx, dir] of [[345, 1], [935, -1]]) {
+      sctx.beginPath();
+      sctx.arc(dx + dir * 4, 360, 8, 0, Math.PI * 2);
+      sctx.fill();
+    }
+    sctx.beginPath();
+    sctx.moveTo(520, 500); sctx.lineTo(760, 500);
+    sctx.stroke();
+    sctx.beginPath();
+    sctx.arc(640, 500, 6, 0, Math.PI * 2);
+    sctx.fill();
+    // Subtle specks for worn film.
+    sctx.fillStyle = 'rgba(240,228,200,0.10)';
+    let seed = 0x5eed;
+    for (let i = 0; i < 70; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const sx = (seed / 4294967296) * HANGAR_SLIDE_W;
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const sy = (seed / 4294967296) * HANGAR_SLIDE_H;
+      sctx.fillRect(sx, sy, 2 + (i % 3), 1.2);
+    }
+  }
+
   function drawSlide() {
     sctx.setTransform(1, 0, 0, 1, 0, 0);
     sctx.globalAlpha = 1;
@@ -2111,6 +2176,7 @@ export function buildHangar(scene, renderer) {
     sctx.fillRect(0, 0, HANGAR_SLIDE_W, HANGAR_SLIDE_H);
     if (show.slide) {
       if (show.slide === 'cities') drawCitiesSlide();
+      else if (show.slide === 'fin') drawFinSlide();
       else drawImageSlide(show.slide);
     }
     if (show.swapT > 0) {
@@ -2472,6 +2538,566 @@ export function buildHangar(scene, renderer) {
     root, rig, anchors, tick,
     setProjector, setSlide, revealCity, getSlideState,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Campaign finale: three flags merge into the Middle Pole, the Bah Humbug
+// cloud breaks into the Christmas star, and the sleigh climbs home through
+// the Bifrost beam while snow and dawn reach the three cities.
+// ---------------------------------------------------------------------------
+
+const FINALE_FLAG_X = [-48, 0, 48];
+const FINALE_SKYLINE_X = [-104, 0, 104];
+const FINALE_STAR = new THREE.Vector3(0, 82, -66);
+const FINALE_CLOUD = new THREE.Vector3(0, 82, -62.5);
+const FINALE_FLAG_Y = 80;
+const FINALE_FLAG_Z = -58;
+const FINALE_CLOUD_TOP = new THREE.Vector3(0, 80, -62);
+const FINALE_FLAG_ASPECT = 620 / 768;
+const FINALE_FLAG_W = 38;
+
+function finaleFlagCard(kind, name) {
+  const W = 768, H = 620;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  const fx = 124, fy = 64, fw = 520, fh = 347;
+  // Soft drop shadow behind the flag.
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  slideRoundRect(ctx, fx + 8, fy + 10, fw, fh, 16);
+  ctx.fill();
+  const tmp = document.createElement('canvas');
+  tmp.width = 600; tmp.height = 400;
+  drawFlagCanvas(tmp, kind);
+  ctx.save();
+  slideRoundRect(ctx, fx, fy, fw, fh, 14);
+  ctx.clip();
+  ctx.drawImage(tmp, fx, fy, fw, fh);
+  const sheen = ctx.createLinearGradient(0, fy, 0, fy + fh);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.18)');
+  sheen.addColorStop(0.45, 'rgba(255,255,255,0)');
+  sheen.addColorStop(1, 'rgba(0,0,0,0.22)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(fx, fy, fw, fh);
+  ctx.restore();
+  ctx.strokeStyle = kind === 'middlePole' ? '#dff1ff' : '#ffe6b0';
+  ctx.lineWidth = 9;
+  slideRoundRect(ctx, fx, fy, fw, fh, 14);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(10,16,34,0.85)';
+  ctx.lineWidth = 3;
+  slideRoundRect(ctx, fx - 7, fy - 7, fw + 14, fh + 14, 18);
+  ctx.stroke();
+  // Country or city name under the flag.
+  ctx.font = '700 94px "Trebuchet MS", "Segoe UI", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = 'rgba(4,8,22,0.75)';
+  ctx.strokeText(name, W / 2 + 3, 512 + 4);
+  ctx.fillStyle = '#fff4da';
+  ctx.fillText(name, W / 2, 512);
+  ctx.fillStyle = kind === 'middlePole' ? '#bfe2ff' : '#ffd166';
+  ctx.fillRect(W / 2 - 90, 570, 180, 6);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function buildFinale(scene, renderer, timeline) {
+  const root = new THREE.Group();
+  scene.add(root);
+  const nightSky = { top: 0x030818, horizon: 0x0e1c40, sun: 0x9cb6ff, sunDir: [-0.42, 0.55, -0.72], stars: 1.05 };
+  const daySky = { top: 0x1f3f86, horizon: 0xffa85c, sun: 0xffd9a0, sunDir: [0.04, 0.08, -1], stars: 0.1 };
+  scene.background = new THREE.Color(0x050a1c);
+  applySceneEnvironment(scene, renderer, nightSky, { color: 0x0b1430, near: 170, far: 1100, strength: 0.55 }, { ground: 0x1e2a4a, intensity: 0.62 });
+  const sky = createSky(nightSky);
+  root.add(sky.mesh, sky.sunSprite);
+  root.add(new THREE.HemisphereLight(0x9fb6e8, 0x20243a, 0.9));
+  const keyLight = new THREE.DirectionalLight(0xcfe0ff, 1.15);
+  keyLight.position.set(-70, 120, 80);
+  root.add(keyLight, keyLight.target);
+  const starLight = new THREE.PointLight(0xffe2a0, 0, 640, 1.35);
+  starLight.position.set(0, 84, -70);
+  root.add(starLight);
+  scene.userData.sunLight = null;
+  scene.userData.sunDir = new THREE.Vector3(...nightSky.sunDir).normalize();
+  scene.userData.lightDir = scene.userData.sunDir.clone();
+  scene.userData.shadowExtent = 120;
+  const skyU = sky.material.uniforms;
+  sky.sunSprite.material = sky.sunSprite.material.clone();
+  sky.sunSprite.material.userData = {};
+  sky.sunSprite.material.opacity = 0.2;
+  const nightSunDir = new THREE.Vector3(...nightSky.sunDir).normalize();
+  const daySunDir = new THREE.Vector3(...daySky.sunDir).normalize();
+  const curSunDir = new THREE.Vector3();
+  const colTopN = new THREE.Color(nightSky.top), colTopD = new THREE.Color(daySky.top);
+  const colHorN = new THREE.Color(nightSky.horizon), colHorD = new THREE.Color(daySky.horizon);
+  const colSunN = new THREE.Color(nightSky.sun), colSunD = new THREE.Color(daySky.sun);
+  const fogN = new THREE.Color(0x0b1430), fogD = new THREE.Color(0x5c4e74);
+  const groundN = new THREE.Color(0x141d38), groundD = new THREE.Color(0x9fb7dd);
+
+  // Snowy dark ground below the three horizon cities.
+  const groundMat = new THREE.MeshStandardMaterial({ color: groundN.clone(), roughness: 0.95, metalness: 0 });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(3200, 2000), groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(0, -3.5, -520);
+  ground.userData.noCastShadow = true;
+  root.add(ground);
+
+  // Small Middle Pole flag texture for the three city flagpoles.
+  const middlePoleSmallTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = 300; c.height = 200;
+    drawFlagCanvas(c, 'middlePole');
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  const skylineSnowMat = lambert(0xc9d8f2, { roughness: 0.9 });
+  const poleMat = lambert(0xcfd8ea, { roughness: 0.4, metalness: 0.4 });
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1b2542, roughness: 0.85, metalness: 0.05, flatShading: true });
+  const windowDim = new THREE.Color(0x0b1228);
+  const windowWarm = [new THREE.Color(0xffd58a), new THREE.Color(0xffb85c), new THREE.Color(0xffe2a2)];
+
+  function buildSkyline(kind, x) {
+    const g = new THREE.Group();
+    g.position.set(x, -3.5, -150);
+    const warmMat = new THREE.MeshBasicMaterial({ color: windowDim.clone(), toneMapped: false });
+    const blds = kind === 'baghdad'
+      ? [[-24, 10, 16, 8], [-13, 12, 22, 9], [-2, 12, 15, 9], [9, 10, 26, 8], [21, 12, 18, 9]]
+      : kind === 'fallujah'
+        ? [[-25, 11, 14, 8], [-13, 12, 19, 9], [0, 13, 13, 9], [11, 11, 22, 8], [23, 10, 16, 9]]
+        : [[-24, 10, 24, 9], [-12, 11, 32, 9], [-1, 11, 40, 9], [10, 10, 28, 9], [21, 11, 36, 9]];
+    for (const [dx, w, h, d] of blds) {
+      addBox(g, w, h, d, bodyMat, dx, h / 2, 0);
+      addBox(g, w + 0.8, 0.7, d + 0.8, skylineSnowMat, dx, h + 0.35, 0);
+      const cols = 3;
+      const rows = Math.max(1, Math.floor((h - 5) / 4));
+      for (let r = 0; r < rows; r++) {
+        for (let cI = 0; cI < cols; cI++) {
+          const wx = dx - w / 2 + (cI + 0.5) * (w / cols);
+          const wy = 3.2 + r * 4;
+          addBox(g, (w / cols) * 0.45, 1.7, 0.12, warmMat, wx, wy, d / 2 + 0.09);
+        }
+      }
+    }
+    let poleX = 9, topY = 26;
+    if (kind === 'baghdad') {
+      addCylinder(g, 6.2, 6.6, 9, 14, bodyMat, -2, 4.5, 0);
+      addSphere(g, 6.4, bodyMat, -2, 9, 0, 1, 0.8, 1, 14);
+      addBox(g, 1.7, 31, 1.7, bodyMat, 16, 15.5, -1);
+      addSphere(g, 1.6, bodyMat, 16, 31.6, -1, 1, 1.3, 1, 8);
+      poleX = 9; topY = 26;
+    } else if (kind === 'fallujah') {
+      addBox(g, 48, 1.6, 4.2, bodyMat, 0, 5.9, 7);
+      for (const px of [-20, 20]) addBox(g, 3.4, 5.2, 3.8, bodyMat, px, 2.6, 7);
+      for (const ax of [-13, 0, 13]) {
+        const arch = new THREE.Mesh(new THREE.TorusGeometry(6.2, 0.8, 5, 16, Math.PI), bodyMat);
+        arch.position.set(ax, 0, 7);
+        g.add(arch);
+      }
+      poleX = 11; topY = 22;
+    } else {
+      addCylinder(g, 0.14, 0.2, 10, 5, poleMat, -1, 45, 0);
+      poleX = -1; topY = 40;
+    }
+    const poleH = 20;
+    addCylinder(g, 0.16, 0.24, poleH, 6, poleMat, poleX, topY + poleH / 2, 0.2);
+    const flagMat = new THREE.MeshBasicMaterial({ map: middlePoleSmallTex, transparent: true, toneMapped: false, side: THREE.DoubleSide });
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(10, 6.6), flagMat);
+    flag.position.set(poleX + 5.2, topY + poleH - 3.8, 0.28);
+    flag.visible = false;
+    g.add(flag);
+    const halo = glowSprite('#ffd88a', 110, 'finale-skyline');
+    halo.material = halo.material.clone();
+    halo.material.userData = {};
+    halo.material.opacity = 0;
+    halo.position.set(0, 12, -6);
+    g.add(halo);
+    root.add(g);
+    return { group: g, warmMat, flag, halo, x, lit: 0 };
+  }
+  const skylines = [
+    buildSkyline('baghdad', FINALE_SKYLINE_X[0]),
+    buildSkyline('fallujah', FINALE_SKYLINE_X[1]),
+    buildSkyline('telAviv', FINALE_SKYLINE_X[2]),
+  ];
+
+  // Three big flag cards in the sky: Baghdad, Fallujah, Tel Aviv.
+  const cardDefs = [
+    { kind: 'iraq', name: 'Baghdad' },
+    { kind: 'iraq', name: 'Fallujah' },
+    { kind: 'israel', name: 'Tel Aviv' },
+  ];
+  const flagCards = cardDefs.map((def, i) => {
+    const mat = new THREE.MeshBasicMaterial({ map: finaleFlagCard(def.kind, def.name), transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(FINALE_FLAG_W, FINALE_FLAG_W * FINALE_FLAG_ASPECT), mat);
+    mesh.position.set(FINALE_FLAG_X[i], FINALE_FLAG_Y, FINALE_FLAG_Z);
+    mesh.renderOrder = 6;
+    mesh.visible = false;
+    root.add(mesh);
+    return { mesh, mat, baseX: FINALE_FLAG_X[i], show: 0 };
+  });
+  const middleMat = new THREE.MeshBasicMaterial({ map: finaleFlagCard('middlePole', 'Middle Pole'), transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, opacity: 0 });
+  const middleCard = new THREE.Mesh(new THREE.PlaneGeometry(FINALE_FLAG_W, FINALE_FLAG_W * FINALE_FLAG_ASPECT), middleMat);
+  middleCard.position.set(0, FINALE_FLAG_Y, FINALE_FLAG_Z + 1.4);
+  middleCard.renderOrder = 8;
+  middleCard.visible = false;
+  root.add(middleCard);
+  const middleHalo = glowSprite('#ffe7b0', 52, 'finale-flag-halo');
+  middleHalo.material = middleHalo.material.clone();
+  middleHalo.material.userData = {};
+  middleHalo.material.opacity = 0;
+  middleHalo.position.set(0, FINALE_FLAG_Y, FINALE_FLAG_Z - 1);
+  middleHalo.visible = false;
+  root.add(middleHalo);
+
+  // The Bah Humbug cloud that gathers over the flag and then breaks apart.
+  const cloud = new THREE.Group();
+  cloud.position.copy(FINALE_CLOUD);
+  cloud.visible = false;
+  root.add(cloud);
+  const cloudMatA = new THREE.MeshStandardMaterial({ color: 0x241a40, roughness: 0.95, metalness: 0, flatShading: true });
+  const cloudMatB = new THREE.MeshStandardMaterial({ color: 0x3d2c66, roughness: 0.95, metalness: 0, flatShading: true });
+  const cloudBlobs = [];
+  const blobDefs = [
+    [0, 0, 0, 9], [-10, 2, 1, 7], [10, 1, 0, 7.5], [-18, -2, 2, 5.5], [18, -2, 1, 6],
+    [-6, 6, -1, 6], [7, 6, 0, 6], [-3, -6, 2, 6.5], [12, -5, 2, 5], [-14, -4, 3, 4.5],
+    [22, 3, -1, 4], [-23, 3, 0, 4.2], [0, 9, -2, 4.5], [4, -8, 1, 4],
+  ];
+  blobDefs.forEach(([bx, by, bz, r], i) => {
+    const mesh = addSphere(cloud, r, i % 2 ? cloudMatA : cloudMatB, bx, by, bz, 1.15, 0.82, 0.9, 9);
+    cloudBlobs.push({ mesh, bx, by, bz, ph: i * 1.7 });
+  });
+  const cloudGlows = [];
+  for (const [gx, gy, gs] of [[0, 2, 78], [-16, -2, 55], [16, 3, 55], [0, -10, 50]]) {
+    const spr = glowSprite('#3d2a7a', gs, 'finale-cloud');
+    spr.material = spr.material.clone();
+    spr.material.userData = {};
+    spr.material.opacity = 0;
+    spr.position.set(gx, gy, 6);
+    cloud.add(spr);
+    cloudGlows.push(spr);
+  }
+
+  // The Christmas star that replaces the cloud.
+  const starGroup = new THREE.Group();
+  starGroup.position.copy(FINALE_STAR);
+  starGroup.visible = false;
+  root.add(starGroup);
+  function makeStarGeo() {
+    const shape = new THREE.Shape();
+    const N = 16;
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2 + Math.PI / 2;
+      const r = i % 4 === 0 ? 10.5 : (i % 4 === 2 ? 6.4 : 2.9);
+      const x = Math.cos(a) * r, y = Math.sin(a) * r;
+      if (i === 0) shape.moveTo(x, y); else shape.lineTo(x, y);
+    }
+    shape.closePath();
+    return new THREE.ShapeGeometry(shape);
+  }
+  const starMat = new THREE.MeshBasicMaterial({ color: 0xfff3cf, toneMapped: false, side: THREE.DoubleSide, transparent: true, opacity: 0 });
+  const starMesh = new THREE.Mesh(makeStarGeo(), starMat);
+  starMesh.scale.setScalar(0.001);
+  starGroup.add(starMesh);
+  const starCoreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, transparent: true, opacity: 0 });
+  const starCore = new THREE.Mesh(makeStarGeo(), starCoreMat);
+  starCore.position.z = 0.08;
+  starCore.scale.setScalar(0.001);
+  starGroup.add(starCore);
+  const starGlowSizes = [30, 80, 125];
+  const starGlows = [];
+  [['#fff6d8', 'core'], ['#ffd98a', 'gold'], ['#9fd0ff', 'aura']].forEach(([col, key], i) => {
+    const spr = glowSprite(col, starGlowSizes[i], 'finale-star-' + key);
+    spr.material = spr.material.clone();
+    spr.material.userData = {};
+    spr.material.opacity = 0;
+    starGroup.add(spr);
+    starGlows.push(spr);
+  });
+
+  // Soft light pillar rising from the star.
+  const beamCanvas = document.createElement('canvas');
+  beamCanvas.width = 16; beamCanvas.height = 256;
+  const bctx = beamCanvas.getContext('2d');
+  const bgrad = bctx.createLinearGradient(0, 256, 0, 0);
+  bgrad.addColorStop(0, 'rgba(255,244,214,0.75)');
+  bgrad.addColorStop(0.35, 'rgba(255,233,178,0.26)');
+  bgrad.addColorStop(1, 'rgba(255,233,178,0)');
+  bctx.fillStyle = bgrad;
+  bctx.fillRect(0, 0, 16, 256);
+  const beamTex = new THREE.CanvasTexture(beamCanvas);
+  beamTex.colorSpace = THREE.SRGBColorSpace;
+  const beamMats = [];
+  const beamGroup = new THREE.Group();
+  beamGroup.position.set(FINALE_STAR.x, FINALE_STAR.y + 120, FINALE_STAR.z);
+  for (const ry of [0, Math.PI / 2]) {
+    const bm = new THREE.MeshBasicMaterial({ map: beamTex, color: 0xfff0c0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false });
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(24, 260), bm);
+    plane.rotation.y = ry;
+    plane.renderOrder = 5;
+    beamGroup.add(plane);
+    beamMats.push(bm);
+  }
+  beamGroup.visible = false;
+  root.add(beamGroup);
+
+  // Bifrost rainbow ribbons spiralling up around the beam for the climb home.
+  const ribbonPivot = new THREE.Group();
+  ribbonPivot.position.set(FINALE_STAR.x, FINALE_STAR.y + 2, FINALE_STAR.z);
+  ribbonPivot.rotation.x = Math.PI / 2;
+  ribbonPivot.visible = false;
+  root.add(ribbonPivot);
+  const ribbonInner = new THREE.Group();
+  ribbonInner.position.z = -70;
+  ribbonPivot.add(ribbonInner);
+  const ribbonMats = [];
+  const rainbow = [0xff3b30, 0xff9f1c, 0xffe14d, 0x3ddc84, 0x34c3ff, 0x4d7cff, 0xb06bff, 0xff7ad9];
+  rainbow.forEach((c, i) => {
+    const geo = helixRibbonGeometry(15 + (i % 2) * 2, 2.6, 1.35, 190, c, (i / rainbow.length) * Math.PI * 2, i % 2 ? 1 : -1);
+    const mat = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.renderOrder = 5;
+    ribbonInner.add(mesh);
+    ribbonMats.push(mat);
+  });
+
+  // Santa's sleigh and full team.
+  const rig = createPlayerRig();
+  rig.group.rotation.order = 'YXZ';
+  rig.setView('reins');
+  rig.setRudolphLight(true, true);
+  root.add(rig.group);
+  const allAlive = Object.fromEntries(REINDEER.map((r) => [r.id, true]));
+  const hoverPos = new THREE.Vector3(-24, 25, 25);
+
+  // Snow over the three cities once the star's light reaches them.
+  const snow = createSnowfall({ count: 700, radius: 95, height: 110, size: 1.55, opacity: 0.9, seed: 31, baseY: 0 });
+  snow.points.position.set(0, 0, -150);
+  root.add(snow.points);
+
+  const ease = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+  const easeOut = (k) => 1 - Math.pow(1 - clamp(k, 0, 1), 3);
+  const easeOutBack = (k) => { k = clamp(k, 0, 1); const c1 = 1.4, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); };
+
+  function tick(t, dt, camera) {
+    const homeKEarly = ease(clamp((t - timeline.homeAt) / timeline.homeDur, 0, 1));
+    curSunDir.copy(nightSunDir).lerp(daySunDir, homeKEarly).normalize();
+    if (camera) {
+      sky.mesh.position.set(camera.position.x, 0, camera.position.z);
+      sky.sunSprite.position.copy(camera.position).setY(0).addScaledVector(curSunDir, 1900);
+    }
+
+    // Three flags appear, fade to black, slide together, and merge.
+    const fadeK = ease(clamp((t - timeline.fadeBlackAt) / timeline.fadeBlackDur, 0, 1));
+    const mergeK = ease(clamp((t - timeline.mergeAt) / timeline.mergeDur, 0, 1));
+    const revealK = clamp((t - timeline.revealAt) / 0.55, 0, 1);
+    const poleFade = 1 - ease(clamp((t - (timeline.cloudAt + 0.05)) / 0.7, 0, 1));
+    for (let i = 0; i < flagCards.length; i++) {
+      const card = flagCards[i];
+      const showK = easeOut(clamp((t - timeline.flagRevealAt[i]) / 0.45, 0, 1));
+      card.show = showK;
+      if (showK <= 0.001 || t >= timeline.revealAt + 0.36) {
+        card.mesh.visible = false;
+        continue;
+      }
+      card.mesh.visible = true;
+      let x = card.baseX;
+      let y = FINALE_FLAG_Y + (1 - showK) * 3;
+      let z = FINALE_FLAG_Z;
+      let sc = lerp(0.78, 1, showK);
+      let op = clamp(showK * 1.6, 0, 1);
+      if (i !== 1) {
+        x = lerp(card.baseX, 0, mergeK);
+        y += Math.sin(mergeK * Math.PI) * 1.2;
+        z = lerp(FINALE_FLAG_Z, FINALE_FLAG_Z - 1.4, mergeK);
+        sc = lerp(sc, 0.86, mergeK);
+        if (mergeK > 0.7) op *= 1 - clamp((mergeK - 0.7) / 0.3, 0, 1);
+      } else {
+        if (mergeK > 0.75) sc *= 1 + 0.05 * ease(clamp((mergeK - 0.75) / 0.25, 0, 1));
+        z = lerp(FINALE_FLAG_Z, FINALE_FLAG_Z + 0.8, mergeK);
+      }
+      if (t >= timeline.revealAt) op *= 1 - clamp((t - timeline.revealAt) / 0.3, 0, 1);
+      card.mat.opacity = op;
+      card.mat.color.setScalar(1 - 0.997 * fadeK);
+      card.mesh.position.set(x, y, z);
+      card.mesh.scale.setScalar(sc);
+    }
+
+    // The merged flag becomes the blue Middle Pole flag with a white snowflake.
+    const middleVisible = t >= timeline.revealAt && poleFade > 0.001;
+    middleCard.visible = middleVisible;
+    middleHalo.visible = middleVisible;
+    if (middleVisible) {
+      const pop = easeOutBack(revealK);
+      middleMat.opacity = clamp(revealK * 2.2, 0, 1) * poleFade;
+      middleCard.scale.setScalar(lerp(0.72, 1, pop));
+      middleCard.position.y = FINALE_FLAG_Y + (1 - easeOut(revealK)) * 1.5;
+      middleHalo.material.opacity = 0.38 * clamp(revealK * 2, 0, 1) * poleFade * (0.85 + 0.15 * Math.sin(t * 3.1));
+      middleHalo.scale.setScalar(52 + 10 * Math.sin(revealK * Math.PI));
+    } else {
+      middleHalo.material.opacity = 0;
+    }
+
+    // Bah Humbug cloud gathers over the flag then breaks.
+    const cloudVis = t >= timeline.cloudAt && t < timeline.burstAt;
+    cloud.visible = cloudVis;
+    if (cloudVis) {
+      const k = ease(clamp((t - timeline.cloudAt) / timeline.cloudDur, 0, 1));
+      cloud.scale.setScalar(0.15 + 0.85 * k);
+      cloud.position.set(FINALE_CLOUD.x, FINALE_CLOUD.y + Math.sin(t * 1.1) * 1.2, FINALE_CLOUD.z);
+      cloud.rotation.y = Math.sin(t * 0.5) * 0.25;
+      cloud.rotation.z = t * 0.12;
+      for (const b of cloudBlobs) {
+        b.mesh.position.set(b.bx + Math.sin(t * 1.3 + b.ph) * 1.6, b.by + Math.cos(t * 1.7 + b.ph) * 1.1, b.bz);
+      }
+      for (const g of cloudGlows) g.material.opacity = 0.2 * k * (0.8 + 0.2 * Math.sin(t * 5 + g.position.x));
+    }
+
+    // The Christmas star.
+    const su = t - timeline.burstAt;
+    const starOn = su >= 0;
+    const homeK = ease(clamp((t - timeline.homeAt) / timeline.homeDur, 0, 1));
+    starGroup.visible = starOn;
+    starLight.intensity = 0;
+    if (starOn) {
+      const burstK = clamp(su / 0.55, 0, 1);
+      const popS = 0.1 + 0.9 * easeOutBack(burstK);
+      starMesh.scale.setScalar(popS);
+      starMesh.rotation.z = t * 0.06;
+      starCore.scale.setScalar(0.55 * popS);
+      starCore.rotation.z = -t * 0.09;
+      const flareT = clamp((t - (timeline.homeAt + timeline.homeDur * 0.72)) / (timeline.homeDur * 0.28), 0, 1);
+      const flare = 1 + 0.55 * flareT * flareT;
+      const starVis = burstK * (0.9 + 0.1 * Math.sin(t * 2.6));
+      starMat.opacity = burstK;
+      starCoreMat.opacity = burstK;
+      starGlows.forEach((g, i) => {
+        g.material.opacity = starVis * (i === 0 ? 0.85 : i === 1 ? 0.4 : 0.22) * flare;
+        g.scale.setScalar(starGlowSizes[i] * (0.75 + 0.25 * burstK) * flare);
+      });
+      starLight.intensity = 950 * burstK * (0.75 + 0.5 * homeK);
+    }
+
+    beamGroup.visible = starOn;
+    if (starOn) {
+      const bk = clamp(su / 0.55, 0, 1) * (0.55 + 0.45 * homeK);
+      for (const bm of beamMats) bm.opacity = 0.34 * bk;
+    }
+
+    const ribK = clamp((t - timeline.homeAt) / 0.9, 0, 1);
+    ribbonPivot.visible = ribK > 0.001;
+    for (const rm of ribbonMats) rm.opacity = 0.62 * ease(ribK);
+    ribbonInner.rotation.z = t * 0.65;
+
+    // Sky turns from night to dawn during the climb.
+    const dawnK = homeK;
+    skyU.uTop.value.copy(colTopN).lerp(colTopD, dawnK);
+    skyU.uHorizon.value.copy(colHorN).lerp(colHorD, dawnK);
+    skyU.uSun.value.copy(colSunN).lerp(colSunD, dawnK);
+    skyU.uSunDir.value.copy(curSunDir);
+    skyU.uStars.value = lerp(nightSky.stars, daySky.stars, dawnK);
+    scene.background.copy(colHorN).lerp(colHorD, dawnK * 0.5);
+    groundMat.color.copy(groundN).lerp(groundD, dawnK * 0.75);
+    sky.sunSprite.material.opacity = 0.2 + 0.7 * dawnK;
+    sky.sunSprite.material.color.setScalar(0.7 + 0.7 * dawnK);
+    sky.sunSprite.scale.setScalar(300 + 300 * dawnK);
+    const atmo = scene.userData.atmosphere;
+    if (atmo) {
+      atmo.color.copy(fogN).lerp(fogD, dawnK);
+      atmo.strength = lerp(0.55, 0.4, dawnK);
+    }
+
+    // Each skyline wakes when the star's light reaches it and raises its flag.
+    skylines.forEach((s, i) => {
+      const at = timeline.skylineAt + i * timeline.skylineStagger;
+      const k = ease(clamp((t - at) / timeline.skylineDur, 0, 1));
+      s.lit = k;
+      s.warmMat.color.copy(windowDim).lerp(windowWarm[i], k);
+      if (k > 0) s.warmMat.color.multiplyScalar(0.94 + 0.06 * Math.sin(t * 2.2 + i * 1.9));
+      s.halo.material.opacity = 0.42 * k;
+      s.flag.visible = k > 0.01;
+      if (s.flag.visible) {
+        const fk = clamp((t - at - 0.12) / 0.5, 0, 1);
+        const pop = Math.max(0.001, easeOutBack(fk));
+        s.flag.scale.set(pop, pop, 1);
+      }
+    });
+    const snowK = ease(clamp((t - timeline.skylineAt) / (timeline.skylineStagger * 2 + timeline.skylineDur + 0.2), 0, 1));
+    snow.update(dt, t, Math.floor(snow.count * snowK));
+
+    // Sleigh hover, climb into the cloud, reappear below the star, climb home.
+    let rx = hoverPos.x + Math.sin(t * 0.42) * 1.3;
+    let ry = hoverPos.y + Math.sin(t * 0.9) * 0.9;
+    let rz = hoverPos.z + Math.sin(t * 0.31 + 1) * 1.2;
+    let pitch = 0.05 + Math.sin(t * 1.1) * 0.025;
+    let yaw = -0.27;
+    let bank = Math.sin(t * 0.6) * 0.06;
+    let rscale = 1;
+    let rspeed = 0.3;
+    let rvis = true;
+    if (t >= timeline.cloudAt && t < timeline.burstAt) {
+      const u = ease(clamp((t - timeline.cloudAt) / (timeline.burstAt - timeline.cloudAt), 0, 1));
+      rx = lerp(rx, FINALE_CLOUD_TOP.x, u);
+      ry = lerp(ry, FINALE_CLOUD_TOP.y, u) + Math.sin(u * Math.PI) * 5;
+      rz = lerp(rz, FINALE_CLOUD_TOP.z, u);
+      rscale = lerp(1, 0.4, u);
+      pitch = lerp(0.06, 0.7, u);
+      yaw = lerp(-0.27, 0, u);
+      bank = Math.sin(u * Math.PI) * 0.14;
+      rspeed = 0.95;
+      if (u > 0.97) rvis = false;
+    } else if (t >= timeline.burstAt && t < timeline.homeAt) {
+      const a = t - timeline.burstAt;
+      rvis = a >= 0.22;
+      rx = 0;
+      ry = 68 + Math.sin(t * 1.4) * 1.1;
+      rz = -60;
+      rscale = 0.5;
+      pitch = 0.06;
+      yaw = 0;
+      bank = Math.sin(t * 0.9) * 0.08;
+      rspeed = 0.5;
+    } else if (t >= timeline.homeAt) {
+      const u = clamp((t - timeline.homeAt) / (timeline.homeDur * 0.78), 0, 1);
+      const e = ease(u);
+      rx = 0;
+      ry = lerp(68, FINALE_STAR.y + 0.5, e);
+      rz = lerp(-60, FINALE_STAR.z + 2, e);
+      rscale = lerp(0.5, 0.045, e);
+      pitch = lerp(0.06, 0.5, e);
+      yaw = 0;
+      bank = Math.sin(e * Math.PI) * 0.1;
+      rspeed = 0.95;
+      if (u >= 0.985) rvis = false;
+    }
+    rig.group.visible = rvis;
+    if (rvis) {
+      rig.group.position.set(rx, ry, rz);
+      rig.group.rotation.set(pitch, yaw, bank, 'YXZ');
+      rig.group.scale.setScalar(rscale);
+      rig.animate(t, rspeed, allAlive, {});
+      rig.setRudolphLight(true, true);
+    }
+  }
+
+  function getState() {
+    return {
+      flags: flagCards.map((c) => ({ visible: c.mesh.visible, x: c.mesh.position.x, y: c.mesh.position.y, opacity: c.mat.opacity, gray: c.mat.color.r })),
+      middlePole: { visible: middleCard.visible, opacity: middleMat.opacity, scale: middleCard.scale.x },
+      cloud: cloud.visible,
+      star: starGroup.visible,
+      beam: beamGroup.visible,
+      ribbons: ribbonPivot.visible,
+      skylines: skylines.map((s) => ({ lit: s.lit, flag: s.flag.visible })),
+      rig: { visible: rig.group.visible, x: rig.group.position.x, y: rig.group.position.y, z: rig.group.position.z, scale: rig.group.scale.x },
+    };
+  }
+
+  return { root, rig, tick, getState };
 }
 
 // ---------------------------------------------------------------------------

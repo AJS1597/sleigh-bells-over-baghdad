@@ -55,7 +55,7 @@ Visual target for now: bright, uplifting, stylized low-poly placeholder art that
 | Settings | Sound volume, mouse sensitivity, invert Y. |
 | Radio | Elf Dispatch Radio only. Animal Crossing-style gibberish voice made in code, with short typed subtitles that fade by themselves. |
 | Music and effects | Public-domain carols synthesized in code, including Carol of the Bells and Jingle Bells, plus generated sound effects. No copyrighted recordings. |
-| Ending | Short victory flight over Tel Aviv after the win, then the campaign-complete result screen. |
+| Ending | After the Tel Aviv win, a finale cutscene merges the three city flags into the Middle Pole, breaks the Bah Humbug cloud into a Christmas star, and lifts the sleigh home. A FIN slide then fades back to the title screen. |
 
 ## 3. Campaign flow and screens
 
@@ -75,7 +75,7 @@ Visual target for now: bright, uplifting, stylized low-poly placeholder art that
 8. **Win.** On the final delivery or transformation, remaining hostile fire stops, a short victory sting plays, and the result screen opens.
    - Baghdad result primary: "Continue to Fallujah" (plays the train cutscene and run first, then opens the Fallujah brief).
    - Fallujah result primary: "Continue to Tel Aviv" (plays the train cutscene and run first, then opens the Tel Aviv brief).
-   - Tel Aviv: a five-second victory flight comes first, then the result screen with "Campaign complete." and primary "Back to title".
+   - Tel Aviv: the win is saved, then the finale cutscene plays instead of the result screen. It ends on a black FIN slide and fades back to the title screen.
    - Every result screen also has a quiet "Back to title" row.
 9. **Fail.** "Sleigh down" screen with one reason line. Primary: "Retry [city]" (starts the city directly from the air, skipping launch and Bifrost). Quiet row: "Quit to title".
 10. **Save.** Unlocks, best stars, best scores, campaign completion, and settings persist in localStorage. Mid-city progress is not saved. Corrupt or missing save data falls back to a clean campaign.
@@ -85,6 +85,17 @@ Visual target for now: bright, uplifting, stylized low-poly placeholder art that
 - Setting: first person as Santa, alone in a timber hangar beside the runway at night. No other characters are inside. A projector on a cart faces a framed screen; a radio sits on a side table; string lights, a wreath, gifts, and a workbench dress the room. The sleigh and team wait outside on the runway, with the Bifrost at its far end.
 - Flow: the camera sits facing the screen with slow breathing and head drift. The radio starts the briefing. The projector lamp warms up during the first line and shows a simple slide with the Iraq flag over Baghdad, Iraq flag over Fallujah, and Israel flag over Tel Aviv, equally spaced across the middle. Each flag and name pair pops in when the elf says that city in the next line. Later slides switch at the start of the line that follows each stage direction: gift train on the mountain incline, present ring over a Baghdad house, homing missile over Fallujah with its launcher. The projector turns off before the final goodbye line. After that line, Santa stands, turns to the door, and runs out onto the runway; the takeoff cutscene and Bifrost follow.
 - Script: the briefing is stored as ordered short segments of 1–2 sentences (5 sentences maximum per segment), each with its own caption timing and optional slide change, so subtitles stay readable and never appear as one block of text.
+
+### Campaign finale (after Tel Aviv)
+
+- Trigger: winning Tel Aviv, or entering the reversed Konami code on the title screen for testing (A, B, right, left, right, left, down, down, up, up). The title trigger does not change the save.
+- Setting: a night sky over three dark city skylines on the horizon (Baghdad, Fallujah, Tel Aviv), with Santa's sleigh and full team hovering near the camera.
+- Flow: the elf's radio lines run one short caption at a time. The three city flags appear in the sky as the elf names each city. On "Stand by, Santa. Command is changing the map." the flags fade to black. The three black flags then slide toward the center and merge into one black flag. On the next line ("Finally... What we've been waiting for for Three Thousand years....") a flash transforms it into the Middle Pole flag: a blue field with one white six-point snowflake and the country name "Middle Pole".
+- Cloud and star: a dark Bah Humbug cloud gathers over the flag while the sleigh climbs into it. The cloud bursts into snow and a bright Christmas star with a light beam. The star lights the three skylines in turn; their windows warm up, they raise Middle Pole flags, and snow falls on all three.
+- Climb home: rainbow Bifrost ribbons spiral up around the star's beam, the sky turns from night to dawn, and the sleigh climbs into the light. The screen fades to white.
+- FIN stinger: the view cuts back to the first-person hangar chair. The projector shows a black slide with "FIN" in an old-style serif. There is no radio line. After a short hold, the game fades out to the main menu.
+- Conditional line: the last radio line is "Now come home, Santa. Christmas morning is waiting." The sentence "Resupply got here before you did." is spoken before it only if the player has beaten at least one train drifting run. This is saved as `trainWon`.
+- Script: stored as ordered short segments in `FINALE.script`, with caption timing and total duration derived from the elf voice duration.
 
 ### Progression rules
 
@@ -740,6 +751,7 @@ Touch HUD (coarse-pointer devices only):
 - No controls wall, no credits scroll, no social links. Controls are shown in the mission brief and pause screen only where needed.
 - Secret: entering the full Konami code (up, up, down, down, left, right, left, right, B, A) on the title screen the first time unlocks all levels and saves them. Entering a second full code on the title screen starts the Bifrost directly to Tel Aviv, skipping the menu, with Carol of the Bells forced for the Bifrost and Tel Aviv music. On landing, the three Iron Dome batteries transform, the tunnel opens, and the sleigh starts 80 m before the tunnel gate, facing it.
 - Dev secret: the same code with B and A swapped (up, up, down, down, left, right, left, right, A, B) starts the train run at once for dev testing. The swap is temporary; the standard code keeps its normal behavior.
+- Finale test secret: the whole Konami code entered in reverse (A, B, right, left, right, left, down, down, up, up) on the title screen plays the campaign finale cutscene at once, then returns to the title screen after FIN.
 
 **Cities**
 
@@ -924,7 +936,7 @@ A build is complete when all of the following are true in a desktop browser:
 - Transforming all three batteries stops new interceptors, ends the shimmer with an aurora/snowfall, and opens the tunnel gate. In normal play the action pauses for the iron dome cutscene: the shell glows, bursts into flying plates, and leaves the open iron cage, then the elf calls on the radio with "You've done it Santa, the Iron Dome is down! Push through the tunnel from Palestine to Israel and finish the night!" Gameplay resumes with the HUD back. Interceptors already flying remain active until spent. The tunnel is still the only route to the second island.
 - The tunnel is flyable both ways, has a wide entry, gentle bends, and a tight exit doorway. Any contact fails the city with "Crashed in the tunnel."
 - Exiting the tunnel into the final district spawns Wave 3. The final district holds 6 houses. All 16 houses are required for the win; threats and Wave 3 are optional.
-- Winning Tel Aviv starts the five-second victory flight with snow, glowing snow globes, flying reindeer, bells, and no HUD, then opens the result screen.
+- Winning Tel Aviv saves the win and starts the campaign finale cutscene (flags to Middle Pole, cloud to star, sleigh climb, then FIN and back to the title). The result screen is not shown.
 
 **Train run**
 
@@ -967,7 +979,7 @@ A build is complete when all of the following are true in a desktop browser:
 - All numbers in this spec (health, weights, speeds, lock cones, damage, score thresholds) are initial tuning targets. Locked rules from the interview do not change without asking the player; values may be tuned during playtesting to keep cities around 6–8 minutes and losses meaningful.
 - Touch controls are best effort. If time or complexity threatens desktop quality, ship desktop only and hide touch controls completely.
 - Baghdad's first radio line is the only tutorial text. No tutorial overlay or control wall is added to the HUD.
-- The victory flight can be a scripted camera orbit around the sleigh and city, or continued forward flight on a gentle fixed arc with limited steering. Either way it lasts about five seconds, cannot fail, hides the HUD, and ends on the Tel Aviv result screen.
+- The finale cutscene cannot fail and hides the HUD. Its camera moves are scripted over one timeline tied to the radio line timings. Baghdad and Fallujah keep their short victory beat and result screen.
 - If a wave's ground spawn location would overlap a transformed unit or house ring, nudge it to the nearest clear road or pad. Never spawn a threat inside a ring trigger or a building.
 - The tunnel must stay fair with pointer-lock mouse flight. Keep obstacles out of the center line and make the tight exit frame bright and readable from a distance. Test that a player can fly it at cruise throttle and at reduced throttle after losing Rudolph.
 - Re-read the binding UI rules before finishing each screen and once more after all features work. Remove anything that does not help the player act or understand state.

@@ -41,12 +41,54 @@ export function flagSvg(kind, className = 'flag') {
   return flag.svg.replace('<svg ', `<svg class="${className}" `);
 }
 
+/** Draw a six-point snowflake centered at cx, cy. Used by the Middle Pole flag. */
+export function drawSnowflake(ctx, cx, cy, r, lineWidth) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = '#ffffff';
+  ctx.fillStyle = '#ffffff';
+  ctx.lineWidth = lineWidth;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3 - Math.PI / 2;
+    const dx = Math.cos(a), dy = Math.sin(a);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(dx * r, dy * r);
+    ctx.stroke();
+    for (const [at, len] of [[0.56, 0.3], [0.8, 0.22]]) {
+      for (const side of [-1, 1]) {
+        const b = a + side * (Math.PI / 3.2);
+        const bx = dx * r * at, by = dy * r * at;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(bx + Math.cos(b) * r * len, by + Math.sin(b) * r * len);
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 /** Draw a flag on a 2D canvas for 3D textures. */
 export function drawFlagCanvas(canvas, kind) {
   const ctx = canvas.getContext('2d');
   const w = canvas.width;
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
+  if (kind === 'middlePole') {
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, '#2463da');
+    grad.addColorStop(1, '#123a98');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    drawSnowflake(ctx, w / 2, h / 2, h * 0.34, h * 0.055);
+    return;
+  }
   if (kind === 'palestine') {
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, w, h / 3);
@@ -577,6 +619,30 @@ export const HANGAR = {
       slide: null,
       text: 'Good luck, Santa. Now go spread some Christmas cheer!',
     },
+  ],
+};
+
+// Campaign finale after the Tel Aviv win: three flags become the Middle Pole,
+// the Bah Humbug cloud breaks into a star, and the sleigh climbs home.
+// Each script entry is one caption segment. The last entry adds its resupply
+// sentence only after the player has beaten at least one train drifting run.
+export const FINALE = {
+  firstLineAt: 0.9,
+  captionHold: 0.14,
+  lineGap: 0.3,
+  homeDelay: 0.45,     // beat after the last caption before the climb home
+  homeTime: 3.4,       // sleigh climbs into the Bifrost beam while dawn breaks
+  finHold: 3.0,        // seconds the FIN slide stays before the fade to the title
+  finFade: 0.6,
+  script: [
+    { id: 'quiet', text: 'Santa... it\'s quiet. Listen. That\'s what Christmas sounds like.' },
+    { id: 'hotspots', cities: true, text: 'Baghdad. Fallujah. Tel Aviv. Three hotspots of Christmas cheer.' },
+    { id: 'standBy', text: 'Stand by, Santa. Command is changing the map.', extra: 1.35 },
+    { id: 'finally', text: 'Finally... What we\'ve been waiting for for Three Thousand years....' },
+    { id: 'middlePole', text: 'I give you the Middle Pole: the bastion of Christmas cheer in this part of the world.' },
+    { id: 'firstBase', text: 'It\'ll be our first in a series of forward operating bases, Santa.', extra: 1.5 },
+    { id: 'goodJob', text: 'Good Job Santa! Bah Humbug energy is leaving the region. All of it.' },
+    { id: 'home', resupply: 'Resupply got here before you did. ', text: 'Now come home, Santa. Christmas morning is waiting.' },
   ],
 };
 

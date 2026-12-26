@@ -860,6 +860,28 @@ export class AudioEngine {
     this.noise({ start: t + 0.25, dur: 1.8, gain: 0.05, type: 'highpass', freq: 3600, attack: 0.1 });
   }
 
+  // The three flags merge and become the Middle Pole flag.
+  finaleReveal() {
+    if (!this.sfx()) return;
+    const t = this.ctx.currentTime;
+    this.noise({ start: t, dur: 0.5, gain: 0.05, type: 'highpass', freq: 3600, attack: 0.05 });
+    this.tone({ freq: 160, endFreq: 340, type: 'triangle', start: t, dur: 0.42, gain: 0.06, attack: 0.03 });
+    this.chimes(['G5', 'C6', 'E6', 'G6', 'C7', 'E7'], 0.06, 0.045, t + 0.05);
+  }
+
+  // The Bah Humbug cloud bursts into snow and the Christmas star.
+  finaleBurst() {
+    if (!this.sfx()) return;
+    const t = this.ctx.currentTime;
+    this.noise({ start: t, dur: 1.2, gain: 0.22, type: 'lowpass', freq: 900, endFreq: 70, q: 0.7 });
+    this.noise({ start: t, dur: 0.5, gain: 0.1, type: 'bandpass', freq: 2500, q: 0.5 });
+    this.tone({ freq: 96, endFreq: 28, type: 'sine', start: t, dur: 0.95, gain: 0.24, attack: 0.005 });
+    this.tone({ freq: 260, endFreq: 54, type: 'sawtooth', start: t, dur: 0.55, gain: 0.08, filterFreq: 720 });
+    this.chimes(['C6', 'E6', 'G6', 'C7', 'E7', 'G7', 'B7', 'E8'], 0.07, 0.045, t + 0.28);
+    this.chimes(['G6', 'C7', 'E7', 'G7', 'C8'], 0.085, 0.035, t + 0.95);
+    this.noise({ start: t + 0.2, dur: 1.9, gain: 0.045, type: 'highpass', freq: 3600, attack: 0.1 });
+  }
+
   crash() {
     if (!this.sfx()) return;
     const t = this.ctx.currentTime;
