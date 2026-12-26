@@ -633,6 +633,41 @@ export class AudioEngine {
     this.tone({ freq: 420, endFreq: 180, type: 'sawtooth', start: t, dur: 0.28, gain: 0.04, filterFreq: 900 });
   }
 
+  projectorOn() {
+    if (!this.sfx()) return;
+    const t = this.ctx.currentTime;
+    this.tone({ freq: 240, endFreq: 330, type: 'triangle', start: t, dur: 0.08, gain: 0.035 });
+    this.noise({ start: t + 0.05, dur: 1.5, gain: 0.018, type: 'bandpass', freq: 900, endFreq: 700, q: 0.7, attack: 0.25 });
+    this.tone({ freq: 118, type: 'sawtooth', start: t + 0.05, dur: 1.1, gain: 0.012, filterFreq: 280, attack: 0.2 });
+  }
+
+  projectorOff() {
+    if (!this.sfx()) return;
+    const t = this.ctx.currentTime;
+    this.tone({ freq: 330, endFreq: 140, type: 'triangle', start: t, dur: 0.14, gain: 0.035 });
+    this.noise({ start: t, dur: 0.16, gain: 0.02, type: 'bandpass', freq: 820, q: 0.8 });
+  }
+
+  projectorSlide() {
+    if (!this.sfx()) return;
+    const t = this.ctx.currentTime;
+    this.tone({ freq: 190, endFreq: 120, type: 'square', start: t, dur: 0.05, gain: 0.026, filterFreq: 700 });
+    this.noise({ start: t, dur: 0.07, gain: 0.028, type: 'bandpass', freq: 1500, q: 1.0 });
+    this.tone({ freq: 260, type: 'triangle', start: t + 0.09, dur: 0.04, gain: 0.022 });
+  }
+
+  slideDing() {
+    if (!this.sfx()) return;
+    this.chimes(['E6', 'B6'], 0.06, 0.032, this.ctx.currentTime);
+  }
+
+  footstep() {
+    if (!this.sfx()) return;
+    const t = this.ctx.currentTime;
+    this.noise({ start: t, dur: 0.07, gain: 0.045, type: 'lowpass', freq: 220, endFreq: 90 });
+    this.tone({ freq: 85, endFreq: 55, type: 'sine', start: t, dur: 0.07, gain: 0.05 });
+  }
+
   readyClick() { if (!this.sfx()) return; this.tone({ freq: 980, type: 'triangle', dur: 0.05, gain: 0.03 }); }
   lockTick() { if (!this.sfx()) return; this.tone({ freq: 1250, type: 'sine', dur: 0.035, gain: 0.03 }); }
   lockOn() { if (!this.sfx()) return; const t = this.ctx.currentTime; this.tone({ freq: 1100, type: 'triangle', start: t, dur: 0.08, gain: 0.05 }); this.tone({ freq: 1650, type: 'triangle', start: t + 0.085, dur: 0.12, gain: 0.055 }); }
@@ -903,20 +938,28 @@ export class AudioEngine {
     osc1.stop(t + dur + 0.04); osc2.stop(t + dur + 0.04);
   }
 
-  /** Speak a subtitle line in Animalese-style gibberish. Returns duration in seconds. */
-  radio(text) {
-    if (!this.sfx()) return 0;
+  /**
+   * Speak a subtitle line in Animalese-style gibberish. Returns the voice
+   * duration and the time each cue word starts, in seconds from the line
+   * start. Pass silent to measure the timing without scheduling sound.
+   */
+  radioSpeech(text, cueWords = null, silent = false) {
+    if (!silent && !this.sfx()) return { duration: 0, cues: {} };
     const ctx = this.ctx;
-    const now = ctx.currentTime + 0.04;
+    const now = (ctx ? ctx.currentTime : 0) + 0.04;
     // Deterministic-ish PRNG seeded by the line so a line always babbles the same way.
     let seed = 2166136261;
     for (let i = 0; i < text.length; i++) { seed ^= text.charCodeAt(i); seed = Math.imul(seed, 16777619); }
     const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+    const cues = (cueWords || [])
+      .map((word) => ({ word, index: text.indexOf(word), at: null }))
+      .filter((c) => c.index >= 0);
     let t = now;
     let i = 0;
     let count = 0;
     const maxBlips = 90;
     while (i < text.length && count < maxBlips) {
+      for (const c of cues) if (c.at === null && i >= c.index) c.at = Math.max(0, t - now);
       const ch = text[i];
       if (/\s/.test(ch)) { t += 0.05 + rnd() * 0.02; i++; continue; }
       if (/[.,!?;:]/.test(ch)) { t += 0.11 + rnd() * 0.06; i++; continue; }
@@ -928,14 +971,23 @@ export class AudioEngine {
       const vowel = 'aeiou'[(code + count) % 5];
       const base = 470 + rnd() * 130 + (vowel === 'i' || vowel === 'e' ? 55 : 0);
       const dur = 0.058 + rnd() * 0.03;
-      this.radioBlip(t, base, vowel, dur);
+      if (!silent) this.radioBlip(t, base, vowel, dur);
       t += dur + 0.024 + (rnd() < 0.14 ? 0.055 : 0);
       count++;
     }
     const total = Math.max(0.4, t - now + 0.12);
-    this.noise({ dest: this.radioBus, start: now, dur: total, gain: 0.022, type: 'bandpass', freq: 1900, q: 0.6, attack: 0.05 });
-    this.radioUntil = Math.max(this.radioUntil, ctx.currentTime + total + 0.15);
-    return total;
+    if (!silent && ctx) {
+      this.noise({ dest: this.radioBus, start: now, dur: total, gain: 0.022, type: 'bandpass', freq: 1900, q: 0.6, attack: 0.05 });
+      this.radioUntil = Math.max(this.radioUntil, ctx.currentTime + total + 0.15);
+    }
+    const marks = {};
+    for (const c of cues) marks[c.word] = c.at === null ? total : c.at;
+    return { duration: total, cues: marks };
+  }
+
+  /** Speak a subtitle line in Animalese-style gibberish. Returns duration in seconds. */
+  radio(text) {
+    return this.radioSpeech(text).duration;
   }
 }
 

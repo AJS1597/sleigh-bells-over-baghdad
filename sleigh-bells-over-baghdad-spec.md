@@ -65,9 +65,9 @@ Visual target for now: bright, uplifting, stylized low-poly placeholder art that
 4. **Mission brief.** Large flag is the anchor. Shows city name and a short literal objective. Shows two short control lines. Primary: "Fly to Baghdad" (or the chosen city). Quiet row: "Back" to the previous screen. The flag and name match the city:
    - Baghdad and Fallujah: Iraq flag.
    - Tel Aviv: Israel flag.
-5. **Launch and Bifrost.**
-   - First entry to Baghdad: North Pole launch from the snowy workshop ramp, then flight into the Bifrost.
-   - Later cities: shorter launch from the North Pole sky into the Bifrost.
+5. **Hangar briefing, launch, and Bifrost.**
+   - First entry to Baghdad: first-person hangar briefing, then North Pole launch from the snowy workshop ramp, then flight into the Bifrost.
+   - Later cities: shorter launch from the North Pole sky into the Bifrost. Retry and repeat Baghdad entries skip the hangar briefing.
    - Both are short, playable, and cannot fail. Pointer lock is active. The player can steer lightly and watch the rainbow passage.
    - Arrival fades into the city with the HUD visible. No pop-up.
 6. **City play.** Open district, objectives in the HUD, radio callouts, pause on Esc.
@@ -79,6 +79,12 @@ Visual target for now: bright, uplifting, stylized low-poly placeholder art that
    - Every result screen also has a quiet "Back to title" row.
 9. **Fail.** "Sleigh down" screen with one reason line. Primary: "Retry [city]" (starts the city directly from the air, skipping launch and Bifrost). Quiet row: "Quit to title".
 10. **Save.** Unlocks, best stars, best scores, campaign completion, and settings persist in localStorage. Mid-city progress is not saved. Corrupt or missing save data falls back to a clean campaign.
+
+### Hangar briefing (first entry to Baghdad)
+
+- Setting: first person as Santa, alone in a timber hangar beside the runway at night. No other characters are inside. A projector on a cart faces a framed screen; a radio sits on a side table; string lights, a wreath, gifts, and a workbench dress the room. The sleigh and team wait outside on the runway, with the Bifrost at its far end.
+- Flow: the camera sits facing the screen with slow breathing and head drift. The radio starts the briefing. The projector lamp warms up during the first line and shows a simple slide with the Iraq flag over Baghdad, Iraq flag over Fallujah, and Israel flag over Tel Aviv, equally spaced across the middle. Each flag and name pair pops in when the elf says that city in the next line. Later slides switch at the start of the line that follows each stage direction: gift train on the mountain incline, present ring over a Baghdad house, homing missile over Fallujah with its launcher. The projector turns off before the final goodbye line. After that line, Santa stands, turns to the door, and runs out onto the runway; the takeoff cutscene and Bifrost follow.
+- Script: the briefing is stored as ordered short segments of 1–2 sentences (5 sentences maximum per segment), each with its own caption timing and optional slide change, so subtitles stay readable and never appear as one block of text.
 
 ### Progression rules
 
@@ -540,7 +546,7 @@ Every looping cue picks its carol at random: 40% Carol of the Bells, 20% Jingle 
 
 ### Elf Dispatch Radio
 
-- One dispatcher only: an elf at North Pole dispatch. No Santa voice, no other speaking characters.
+- One dispatcher only: an elf at North Pole dispatch. No Santa voice, no other speaking characters. The first-entry hangar briefing uses this same voice, split into short typed segments with a beat between them.
 - Voice style: Animal Crossing-style gibberish made in code, not browser speech synthesis. Each syllable of each subtitle triggers a short formant-like babble blip:
   - A few oscillators (triangle plus a little square) at a base pitch around 430–620 Hz, varied by ±22% per syllable and bent slightly with a rising or falling contour.
   - Vowel chosen per syllable (roughly a, e, i, o, u) from a fixed letter-to-vowel table or randomized with a seeded pattern so lines repeat consistently.

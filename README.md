@@ -12,6 +12,7 @@ Desktop browsers with a mouse and keyboard are the primary target. Touch control
 
 ## How it works
 
+- **Hangar briefing (first entry to Baghdad):** The first flight into Baghdad opens in first person inside a quiet North Pole hangar beside the runway, with Santa alone in a chair facing a projector screen and the elf on the radio. The slideshow follows the briefing: the projector warms up for a simple slide of Baghdad, Fallujah, and Tel Aviv, and each flag and city name pops in as the elf names it; then slides of the gift train on the mountain incline, a present ring over a Baghdad house, and a homing missile over Fallujah with its launcher below. When the elf signs off, the projector turns off, Santa stands, runs out of the door onto the runway, and the takeoff cutscene and Bifrost follow. The radio script is split into short subtitled segments rather than one block of text.
 - **Campaign:** Baghdad (14 houses, 27 threats) → Fallujah (14 houses, 28 threats) → Tel Aviv (16 houses, 33 threats). Delivering every present wins the city; transforming threats is optional. Winning a city unlocks the next one, and progress is saved in the browser.
 - **Delivery:** Each undelivered house has a wide vertical ring just above its roof. The ring always turns its glowing face to the player. Fly through the ring to drop a present automatically. Presents are unlimited.
 - **Sleighdar:** A small diegetic radar sits on the sleigh dash: a green scope in a silver compass bezel, with a rotating sweep line and present dots around a center sleigh marker. Up is your forward. Dots brighten as the sweep passes and fade until the next pass, and delivered presents disappear. It uses no text or numbers.
@@ -84,7 +85,8 @@ src/
   main.js                      Entry point
   config.js                    Cities, enemies, weapons, scoring, radio copy
   game.js                      Flight, combat, AI, waves, tunnel, campaign, save, debug hooks
-  world.js                     North Pole, Bifrost, ice drift, city builders, tunnel, snowfall
+  world.js                     Hangar briefing, North Pole, Bifrost, ice drift, city builders, tunnel, snowfall
+  assets/slides/               Projector slide screenshots for the hangar briefing (train, ring, missile)
   models.js                    Procedural models, flags, pickups, snow globes, PBR helpers
   render.js                    HDRI environment, PBR texture maps, post-processing pipeline
   audio.js                     Synthesized carol music (weighted random picks), effects, radio voice

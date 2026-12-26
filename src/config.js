@@ -520,4 +520,64 @@ export const DOME_CINE = {
   minLength: 5.6,
 };
 
+// Opening hangar briefing before the first Baghdad launch. Santa sits in the
+// North Pole hangar in first person and watches a projector slideshow while
+// the elf explains the night on the radio. Each script entry is one caption
+// segment of one or two sentences. `slide` sets the projector slide that
+// starts with the entry (null turns the projector off), and `cities` reveals
+// each flag and city name pair as the elf says that city's name.
+export const HANGAR = {
+  firstLineAt: 0.65,       // quiet beat in the hangar before the radio starts
+  projectorOnAt: 0.95,     // seconds into the first line when the lamp turns on
+  lineGap: 0.3,            // dark beat after a caption fades before the next line
+  captionHold: 0.14,       // time a finished caption stays before it fades
+  standBeat: 0.55,         // beat after the last line before Santa stands up
+  standTime: 1.05,         // first person rises from the chair and turns to the door
+  runTime: 3.1,            // sprint out of the hangar onto the runway
+  script: [
+    {
+      id: 'lowCheer',
+      slide: 'cities',
+      text: 'This year, Christmas cheer has been low, Santa. That\'s why we are bringing it to targets previously never considered.',
+    },
+    {
+      id: 'hotspots',
+      cities: true,
+      text: 'That\'s why we are targeting three hotspots of Bah Humbug energy: Baghdad, Fallujah, and Tel Aviv.',
+    },
+    {
+      id: 'resupply',
+      slide: 'train',
+      text: 'We have resupply incoming. God willing, they get here before you do.',
+    },
+    {
+      id: 'chimneys',
+      slide: 'ring',
+      text: 'Business as usual: the lack of chimneys makes the use of your upgraded sleigh essential.',
+    },
+    {
+      id: 'presents',
+      text: 'Just like in New York, all you need to do is fly over the building and the presents eject themselves.',
+    },
+    {
+      id: 'bahHumbug',
+      slide: 'missile',
+      text: 'The Bah Humbug energy presents unique challenges too. You will need to evade homing missiles.',
+    },
+    {
+      id: 'flares',
+      text: 'Thankfully, your sleigh already has flare capabilities. Simply press the flare button, and this will cause any missiles chasing you to lose you.',
+    },
+    {
+      id: 'noFlares',
+      text: 'However, if you are out of flares, you need to get them off you the old-fashioned way. Try flying low, fast, and erratic.',
+    },
+    {
+      id: 'goodLuck',
+      slide: null,
+      text: 'Good luck, Santa. Now go spread some Christmas cheer!',
+    },
+  ],
+};
+
 export const SETTINGS_DEFAULTS = { volume: 70, sensitivity: 1.0, invertY: false };

@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import {
   CITIES, CITY_ORDER, FLIGHT, WEAPONS, REINDEER, TOTAL_SPEED_WEIGHT, TOTAL_STEER_WEIGHT,
   ENEMIES, DOGFIGHT, HOMING, SCORING, RADIO, SETTINGS_DEFAULTS, ICE_DRIFT, TRAIN_RADIO, DOME_CINE,
+  HANGAR,
 } from './config.js';
 import { UI } from './ui.js';
 import { AudioEngine } from './audio.js';
 import {
-  buildNorthPole, buildBifrost, buildCity, buildIceDrift, disposeScene, CITY_LAYOUTS,
+  buildNorthPole, buildBifrost, buildCity, buildIceDrift, buildHangar, disposeScene, CITY_LAYOUTS,
 } from './world.js';
 import { RenderPipeline } from './render.js';
 import * as Models from './models.js';
@@ -250,6 +251,8 @@ export class Game {
     this.konamiUnlocked = false;
     this.iceNextCity = null;
     this.ice = null;
+    this.hangar = null;
+    this.hangarWorld = null;
     this.domeCine = null;
     this.trainBonus = 0;
     this.trainBonusCity = null;
@@ -270,6 +273,7 @@ export class Game {
     this.bifrostEnding = false;
     this.launchSteer = { x: 0, y: 0 };
     this.bifrostSteer = { x: 0, y: 0 };
+    this._fastAdvance = false;
     this._tmp = {
       v1: new THREE.Vector3(), v2: new THREE.Vector3(), v3: new THREE.Vector3(), v4: new THREE.Vector3(),
       q1: new THREE.Quaternion(), q2: new THREE.Quaternion(), e1: new THREE.Euler(), e2: new THREE.Euler(), ray: new THREE.Raycaster(),
@@ -625,6 +629,10 @@ export class Game {
     this.pendingNextCity = null;
     this.depart = null;
     this.domeCine = null;
+    this.hangar = null;
+    this.hangarWorld = null;
+    this.hangar = null;
+    this.hangarWorld = null;
     this.ui.clearCine();
     this.ui.hideMenus();
     this.ui.showHUD(false);
@@ -811,12 +819,8 @@ export class Game {
       this.save.launchSeen = true;
       this.saveGame();
       this.clearScene();
-      this.setupLaunch();
-      this.state = 'launch';
-      this.launchTime = 0;
-      this.launchEnding = false;
-      this.launchSteer.x = 0;
-      this.launchSteer.y = 0;
+      this.setupHangar();
+      this.state = 'hangar';
       this.transitioning = false;
       await this.ui.fadeTo(0, 240);
     } else {
@@ -832,6 +836,216 @@ export class Game {
       this.audio.playMusic('bifrost');
       await this.ui.fadeTo(0, 240);
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // Opening hangar briefing: first-person Santa in the North Pole hangar
+  // watches the projector slideshow while the elf briefs him on the radio,
+  // then stands up and sprints out the door to the runway for takeoff.
+  // -------------------------------------------------------------------------
+
+  setupHangar() {
+    this.northPole = null;
+    this.rig = null;
+    this.cityWorld = null;
+    this.bifrost = null;
+    this.hangarWorld = buildHangar(this.scene, this.renderer);
+    this.root = this.hangarWorld.root;
+    this.setCameraFov(56);
+    this.ensureAudio();
+    this.audio.playMusic('title');
+    this.ui.clearCine();
+    this.hangar = {
+      t: 0,
+      phase: 'watch',       // watch -> stand -> run
+      phaseT: 0,
+      nextLineAt: HANGAR.firstLineAt,
+      lineIndex: -1,
+      line: null,
+      lineT: 0,
+      slide: null,
+      projectorOn: false,
+      projectorAt: -1,
+      shown: {},
+      footT: 0,
+      ending: false,
+      duration: 0,
+    };
+    this.updateHangar(0);
+  }
+
+  startHangarLine(h) {
+    const script = HANGAR.script;
+    h.lineIndex += 1;
+    const entry = script[h.lineIndex];
+    if (!entry) return false;
+    // Slide changes land at the start of the line that follows them.
+    if (entry.slide !== undefined) {
+      const next = entry.slide;
+      if (next === null) {
+        h.projectorAt = -1;
+        if (h.projectorOn) {
+          h.projectorOn = false;
+          this.hangarWorld.setProjector(false);
+          this.audio.projectorOff();
+        }
+        h.slide = null;
+      } else if (next !== h.slide) {
+        h.slide = next;
+        this.hangarWorld.setSlide(next);
+        if (h.projectorOn) this.audio.projectorSlide();
+      }
+    }
+    const cueWords = entry.cities ? CITY_ORDER.map((id) => CITIES[id].name) : null;
+    const speech = this.audio.radioSpeech(entry.text, cueWords, !!this._fastAdvance);
+    let duration = speech.duration;
+    let cues = speech.cues || {};
+    if (!duration) {
+      // No audio context yet (for example a muted autoplay start): estimate
+      // the same timing from the text so the slideshow still runs.
+      duration = Math.max(2.0, entry.text.length / 24);
+      cues = {};
+      for (const word of (cueWords || [])) {
+        const idx = entry.text.indexOf(word);
+        if (idx >= 0) cues[word] = duration * (idx + word.length * 0.5) / entry.text.length;
+      }
+    }
+    this.ui.showCineRadio(entry.text, duration, HANGAR.captionHold);
+    h.line = { ...entry, duration, cues };
+    h.lineT = 0;
+    h.nextLineAt = h.t + duration + HANGAR.captionHold + 0.38 + HANGAR.lineGap;
+    h.duration = Math.max(h.duration, h.nextLineAt);
+    if (h.lineIndex === 0) h.projectorAt = h.t + HANGAR.projectorOnAt;
+    return true;
+  }
+
+  updateHangar(dt) {
+    const h = this.hangar;
+    if (!h || !this.hangarWorld) return;
+    if (dt > 0) h.t += dt;
+    if (h.phase === 'watch') {
+      // The projector lamp warms up partway into the first line.
+      if (!h.projectorOn && h.projectorAt >= 0 && h.t >= h.projectorAt) {
+        h.projectorOn = true;
+        h.projectorAt = -1;
+        this.hangarWorld.setProjector(true);
+        this.audio.projectorOn();
+      }
+      if (h.line) {
+        h.lineT += dt;
+        if (h.line.cities) {
+          for (const id of CITY_ORDER) {
+            const name = CITIES[id].name;
+            const at = h.line.cues[name];
+            if (at !== undefined && !h.shown[id] && h.lineT >= at) {
+              h.shown[id] = true;
+              this.hangarWorld.revealCity(id);
+              this.audio.slideDing();
+            }
+          }
+        }
+      }
+      if (h.t >= h.nextLineAt) {
+        if (h.lineIndex + 1 >= HANGAR.script.length) {
+          h.phase = 'stand';
+          h.phaseT = -HANGAR.standBeat;
+          h.line = null;
+          h.nextLineAt = Infinity;
+        } else {
+          this.startHangarLine(h);
+        }
+      }
+    } else if (h.phase === 'stand') {
+      h.phaseT += dt;
+      if (h.phaseT >= HANGAR.standTime) {
+        h.phase = 'run';
+        h.phaseT = 0;
+        h.footT = 0;
+      }
+    } else if (h.phase === 'run') {
+      h.phaseT += dt;
+      h.footT -= dt;
+      if (h.footT <= 0) {
+        h.footT = 0.29;
+        this.audio.footstep();
+      }
+      if (h.phaseT >= HANGAR.runTime && !h.ending) this.finishHangar();
+    }
+    this.updateHangarCamera(h);
+    this.hangarWorld.tick(this.time, dt, { speaking: !!(h.line && h.lineT < h.line.duration) });
+  }
+
+  updateHangarCamera(h) {
+    const A = this.hangarWorld.anchors;
+    const cam = this._tmp.v1;
+    const look = this._tmp.v2;
+    let fov = 56;
+    if (h.phase === 'watch') {
+      const t = h.t;
+      // Seated POV: slow breathing and a small head drift toward the screen.
+      cam.set(A.seat[0] + Math.sin(t * 0.62) * 0.012, A.seat[1] + Math.sin(t * 1.55) * 0.014, A.seat[2] + Math.sin(t * 0.37) * 0.02);
+      look.set(A.screen[0] + Math.sin(t * 0.31) * 0.5, A.screen[1] + Math.sin(t * 0.43) * 0.16, A.screen[2]);
+      this.camera.position.copy(cam);
+      this.camera.lookAt(look);
+      this.camera.rotateZ(Math.sin(t * 0.5) * 0.006);
+      fov = 56;
+    } else if (h.phase === 'stand') {
+      const k = clamp(h.phaseT / HANGAR.standTime, 0, 1);
+      const e = k * k * (3 - 2 * k);
+      cam.set(lerp(A.seat[0], A.stand[0], e), lerp(A.seat[1], A.stand[1], e) + Math.sin(e * Math.PI) * 0.06, lerp(A.seat[2], A.stand[2], e));
+      look.set(lerp(A.screen[0], A.doorLook[0], e), lerp(A.screen[1], A.doorLook[1], e), lerp(A.screen[2], A.doorLook[2], e));
+      this.camera.position.copy(cam);
+      this.camera.lookAt(look);
+      this.camera.rotateZ(-Math.sin(k * Math.PI) * 0.02);
+      fov = lerp(56, 62, e);
+    } else {
+      // Sprint out of the chair, through the open door, onto the runway.
+      const u = clamp(h.phaseT / HANGAR.runTime, 0, 1);
+      const s = u * 0.55 + (u * u * (3 - 2 * u)) * 0.45;
+      const a = (1 - s) * (1 - s), b = 2 * (1 - s) * s, c = s * s;
+      const px = a * A.stand[0] + b * A.runP1[0] + c * A.runEnd[0];
+      const py = a * A.stand[1] + b * A.runP1[1] + c * A.runEnd[1];
+      const pz = a * A.stand[2] + b * A.runP1[2] + c * A.runEnd[2];
+      const step = Math.sin(u * Math.PI * 7.2) * (0.045 + 0.015 * Math.sin(u * 3));
+      cam.set(px + Math.sin(u * 14) * 0.018, py + step, pz);
+      const lookK = clamp((u - 0.12) / 0.5, 0, 1);
+      const le = lookK * lookK * (3 - 2 * lookK);
+      look.set(
+        lerp(A.doorLook[0], A.runLook[0], le),
+        lerp(A.doorLook[1], A.runLook[1], le) + Math.sin(u * Math.PI * 7.2 + 0.6) * 0.05,
+        lerp(A.doorLook[2], A.runLook[2], le)
+      );
+      this.camera.position.copy(cam);
+      this.camera.lookAt(look);
+      this.camera.rotateZ(Math.sin(u * Math.PI * 7.2) * 0.012);
+      fov = lerp(62, 68, clamp(u * 2.2, 0, 1));
+    }
+    this.setCameraFov(fov);
+    this.camera.updateMatrixWorld(true);
+    const atmo = this.scene.userData.atmosphere;
+    if (atmo) atmo.localFog = 0;
+  }
+
+  async finishHangar() {
+    const h = this.hangar;
+    if (!h || h.ending || this.state !== 'hangar' || this.transitioning) return;
+    h.ending = true;
+    this.transitioning = true;
+    await this.ui.fadeTo(1, 200);
+    if (this.hangar !== h) {
+      this.transitioning = false;
+      return;
+    }
+    this.hangar = null;
+    this.clearScene();
+    this.setupLaunch();
+    this.state = 'launch';
+    this.launchTime = 0;
+    this.launchEnding = false;
+    this.launchSteer.x = 0;
+    this.launchSteer.y = 0;
+    this.transitioning = false;
+    await this.ui.fadeTo(0, 240);
   }
 
   setupLaunch() {
@@ -1673,6 +1887,8 @@ export class Game {
     this.northPole = null;
     this.bifrost = null;
     this.ice = null;
+    this.hangar = null;
+    this.hangarWorld = null;
     this.domeCine = null;
     this.root = null;
     this.depart = null;
@@ -1698,6 +1914,8 @@ export class Game {
     this.cheerAnims = [];
     this.snowGlobes = [];
     this.domeCine = null;
+    this.hangar = null;
+    this.hangarWorld = null;
     this.radioQueue = [];
     this.radioBusyUntil = 0;
     this.hitMeshes = [];
@@ -4525,6 +4743,8 @@ export class Game {
       this.updateIce(dt);
     } else if (st === 'depart') {
       this.updateDepart(dt);
+    } else if (st === 'hangar') {
+      this.updateHangar(dt);
     } else if (st === 'dome') {
       this.updateDomeCine(dt);
     } else if (st === 'victory') {
@@ -4546,7 +4766,7 @@ export class Game {
     this.audio.update(dt, { active, flight01 });
     const st2 = this.state;
     const sceneExtent = this.scene.userData.shadowExtent || 115;
-    const extent = st2 === 'brief' ? 230 : st2 === 'result' ? 150 : st2 === 'playing' || st2 === 'paused' || st2 === 'dome' ? 115 : st2 === 'launch' ? 120 : 100;
+    const extent = st2 === 'brief' ? 230 : st2 === 'result' ? 150 : st2 === 'playing' || st2 === 'paused' || st2 === 'dome' ? 115 : st2 === 'launch' ? 120 : st2 === 'hangar' ? 80 : 100;
     this.pipeline.render(this.scene, this.camera, {
       dt,
       shadowExtent: st2 === 'brief' ? 230 : Math.min(sceneExtent, extent),
@@ -4664,6 +4884,18 @@ export class Game {
         return g.debugIceState();
       },
       iceState() { return g.debugIceState(); },
+      startHangar() { return g.debugStartHangar(); },
+      advanceHangar(seconds = 1) {
+        g._fastAdvance = true;
+        let remaining = Math.max(0, Math.min(120, seconds));
+        while (remaining > 1e-6 && g.state === 'hangar' && g.hangar && !g.hangar.ending) {
+          const step = Math.min(FIXED, remaining);
+          g.updateHangar(step);
+          remaining -= step;
+        }
+        g._fastAdvance = false;
+        return g.debugState();
+      },
       startDomeCutscene() { return g.debugStartDomeCutscene(); },
       advanceDome(seconds = 1) {
         let remaining = Math.max(0, Math.min(30, seconds));
@@ -4680,6 +4912,29 @@ export class Game {
   debugStartDomeCutscene() {
     if (!this.cityWorld || !this.cityWorld.ironDome) return this.debugState();
     if (this.state === 'playing') this.startDomeCutscene();
+    return this.debugState();
+  }
+
+  debugStartHangar() {
+    this.debugMode = true;
+    this.lockRequired = false;
+    this.exitLock();
+    this.transitioning = false;
+    this.bifrostEnding = false;
+    this.launchEnding = false;
+    this.ui.fadeEl.classList.remove('visible');
+    this.ui.fadeEl.style.pointerEvents = 'none';
+    this.ui.hideMenus();
+    this.ui.showHUD(false);
+    this.ui.showIceHud(false);
+    document.body.classList.remove('playing');
+    this.audio.setPaused(false);
+    this.audio.setMissileProximity(0);
+    this.audio.init();
+    this.clearGameplay();
+    this.clearScene();
+    this.setupHangar();
+    this.state = 'hangar';
     return this.debugState();
   }
 
@@ -4968,6 +5223,14 @@ export class Game {
         cageOpacity: this.cityWorld.ironDome.cageMat.opacity,
         shellVisible: this.cityWorld.ironDome.shell.visible,
       } : null,
+      hangar: this.hangar ? {
+        t: this.hangar.t, phase: this.hangar.phase, phaseT: this.hangar.phaseT,
+        lineIndex: this.hangar.lineIndex, lineId: this.hangar.line ? this.hangar.line.id : null,
+        lineT: this.hangar.lineT, duration: this.hangar.duration,
+        projectorOn: this.hangar.projectorOn, slide: this.hangar.slide,
+        shown: { ...this.hangar.shown }, ending: this.hangar.ending,
+      } : null,
+      hangarSlide: this.hangarWorld ? this.hangarWorld.getSlideState() : null,
       cineRadio: this.ui.cineRadioEl ? this.ui.cineRadioEl.textContent : '',
       cineRadioVisible: this.ui.cineRadioEl ? this.ui.cineRadioEl.classList.contains('visible') : false,
       result: this.resultData ? {

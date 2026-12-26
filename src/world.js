@@ -1,11 +1,24 @@
 import * as THREE from 'three';
-import { REINDEER, ICE_DRIFT, DOME_CINE } from './config.js';
+import { REINDEER, ICE_DRIFT, DOME_CINE, CITIES, CITY_ORDER, drawFlagCanvas } from './config.js';
 import {
   lambert, basic, addBox, addSphere, addCylinder, cylinderBetween, createPlayerRig,
   addFlagPole, glowSprite, createSnowGlobe, flagMaterial, flagTexture, createHouseModel,
   createDeliveryRing, UNIT_BOX, waterMaterial,
 } from './models.js';
 import { applySceneEnvironment, configureSunShadow } from './render.js';
+import trainSlideUrl from './assets/slides/train.jpg';
+import ringSlideUrl from './assets/slides/ring.jpg';
+import missileSlideUrl from './assets/slides/missile.jpg';
+
+// Projector slide images for the opening hangar briefing, captured from the
+// real game scenes. They load in the background while the title screen shows.
+const HANGAR_SLIDE_IMAGES = {};
+for (const [name, url] of Object.entries({ train: trainSlideUrl, ring: ringSlideUrl, missile: missileSlideUrl })) {
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = url;
+  HANGAR_SLIDE_IMAGES[name] = img;
+}
 
 // ---------------------------------------------------------------------------
 // Small utilities
@@ -1826,6 +1839,638 @@ export function buildIceDrift(scene, renderer) {
     trackLength: TRACK_LEN,
     get holes() { return holes; },
     get seed() { return currentSeed; },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// North Pole hangar briefing: Santa's armchair, the projector, the big screen,
+// and the open door onto the runway. First-person opening cutscene scene.
+// ---------------------------------------------------------------------------
+
+const HANGAR_SLIDE_W = 1280;
+const HANGAR_SLIDE_H = 720;
+const _hangarFlagCanvas = {};
+
+function hangarFlagCanvas(kind) {
+  if (!_hangarFlagCanvas[kind]) {
+    const c = document.createElement('canvas');
+    c.width = 600; c.height = 400;
+    drawFlagCanvas(c, kind);
+    _hangarFlagCanvas[kind] = c;
+  }
+  return _hangarFlagCanvas[kind];
+}
+
+function slideRoundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+export function buildHangar(scene, renderer) {
+  const root = new THREE.Group();
+  scene.add(root);
+  const skyCfg = { top: 0x06143c, horizon: 0x3a62a8, sun: 0xd2e6ff, sunDir: [0.3, 0.3, -0.9], stars: 1.05 };
+  scene.background = new THREE.Color(0x081431);
+  applySceneEnvironment(scene, renderer, skyCfg, null, { ground: 0x1c2a4a, intensity: 0.55 });
+  const sky = createSky(skyCfg);
+  root.add(sky.mesh, sky.sunSprite);
+  root.add(new THREE.HemisphereLight(0x94aee4, 0x4a3628, 0.62));
+  const moon = new THREE.DirectionalLight(0xcfe2ff, 1.15);
+  moon.position.set(70, 90, -30);
+  root.add(moon, moon.target);
+  scene.userData.sunLight = null;
+  scene.userData.sunDir = new THREE.Vector3(...skyCfg.sunDir).normalize();
+  scene.userData.lightDir = scene.userData.sunDir.clone();
+  scene.userData.shadowExtent = 90;
+
+  // Shared materials for the hangar shell and props.
+  const wallMat = lambert(0x2c4250, { roughness: 0.62, metalness: 0.25 });
+  const wallRib = lambert(0x223541, { roughness: 0.62, metalness: 0.3 });
+  const trimWood = lambert(0x4c3322, { kind: 'wood' });
+  const darkWood = lambert(0x33241a, { kind: 'wood' });
+  const floorMat = lambert(0x5d4634, { kind: 'wood', repeat: 5 });
+  const roofMat = lambert(0x4f3827, { kind: 'wood', repeat: 4 });
+  const snowMat = lambert(0xf2f7ff, { kind: 'snow' });
+  const gold = lambert(0xd9a441, { kind: 'gold' });
+  const red = lambert(0xb2222a, { roughness: 0.5 });
+  const darkRed = lambert(0x7c161d, { roughness: 0.5 });
+  const steel = lambert(0x3a4048, { roughness: 0.45, metalness: 0.45 });
+  const giftCols = [0xd62828, 0x1f8a4c, 0x2f6fd0, 0xf2c14e, 0xe07a2f, 0x8e44ad];
+
+  const RX = 7.2, Z0 = -10.2, Z1 = 8.2, WALL_H = 6.5, RIDGE_H = 9.1;
+  const DOOR_Z0 = 0.2, DOOR_Z1 = 5.6, DOOR_H = 5.0;
+  const SCREEN_Y = 3.4, SCREEN_W = 10.0, SCREEN_H = 5.625, SCREEN_Z = Z0 + 0.38;
+
+  // Floor and big woven rug.
+  addBox(root, RX * 2 + 0.6, 0.2, Z1 - Z0 + 0.6, floorMat, 0, -0.1, (Z0 + Z1) / 2);
+  addBox(root, 7.4, 0.04, 5.6, lambert(0x6f2427, { roughness: 0.9 }), 0.15, 0.03, 1.3);
+  addBox(root, 6.3, 0.05, 4.5, lambert(0x8a3030, { roughness: 0.9 }), 0.15, 0.035, 1.3);
+  addBox(root, 6.5, 0.06, 0.1, gold, 0.15, 0.04, -0.95);
+  addBox(root, 6.5, 0.06, 0.1, gold, 0.15, 0.04, 3.55);
+  addBox(root, 0.1, 0.06, 4.6, gold, -3.1, 0.04, 1.3);
+  addBox(root, 0.1, 0.06, 4.6, gold, 3.4, 0.04, 1.3);
+
+  // Corrugated walls with wood wainscot.
+  addBox(root, RX * 2 + 0.6, WALL_H, 0.3, wallMat, 0, WALL_H / 2, Z0 - 0.15);
+  addBox(root, RX * 2, 1.25, 0.12, trimWood, 0, 0.625, Z0 + 0.06);
+  addBox(root, RX * 2, 0.12, 0.16, darkWood, 0, 1.31, Z0 + 0.08);
+  for (let x = -6.6; x <= 6.61; x += 0.825) {
+    addBox(root, 0.07, WALL_H - 1.4, 0.07, wallRib, x, 1.4 + (WALL_H - 1.4) / 2, Z0 + 0.04);
+  }
+  addBox(root, 0.3, WALL_H, Z1 - Z0, wallMat, -RX - 0.15, WALL_H / 2, (Z0 + Z1) / 2);
+  addBox(root, 0.12, 1.25, Z1 - Z0, trimWood, -RX + 0.06, 0.625, (Z0 + Z1) / 2);
+  addBox(root, 0.16, 0.12, Z1 - Z0, darkWood, -RX + 0.08, 1.31, (Z0 + Z1) / 2);
+  for (let z = -9.6; z <= 7.9; z += 0.87) {
+    addBox(root, 0.07, WALL_H - 1.4, 0.07, wallRib, -RX + 0.04, 1.4 + (WALL_H - 1.4) / 2, z);
+  }
+  // Right wall has the open hangar door onto the runway.
+  const rightFrontLen = DOOR_Z0 - Z0;
+  const rightBackLen = Z1 - DOOR_Z1;
+  addBox(root, 0.3, WALL_H, rightFrontLen, wallMat, RX + 0.15, WALL_H / 2, (Z0 + DOOR_Z0) / 2);
+  addBox(root, 0.3, WALL_H, rightBackLen, wallMat, RX + 0.15, WALL_H / 2, (DOOR_Z1 + Z1) / 2);
+  addBox(root, 0.3, WALL_H - DOOR_H, DOOR_Z1 - DOOR_Z0, wallMat, RX + 0.15, DOOR_H + (WALL_H - DOOR_H) / 2, (DOOR_Z0 + DOOR_Z1) / 2);
+  addBox(root, 0.12, 1.25, rightFrontLen, trimWood, RX - 0.06, 0.625, (Z0 + DOOR_Z0) / 2);
+  addBox(root, 0.12, 1.25, rightBackLen, trimWood, RX - 0.06, 0.625, (DOOR_Z1 + Z1) / 2);
+  for (let z = -9.6; z <= -0.3; z += 0.87) {
+    addBox(root, 0.07, WALL_H - 1.4, 0.07, wallRib, RX - 0.04, 1.4 + (WALL_H - 1.4) / 2, z);
+  }
+  for (let z = 5.85; z <= 7.9; z += 0.68) {
+    addBox(root, 0.07, WALL_H - 1.4, 0.07, wallRib, RX - 0.04, 1.4 + (WALL_H - 1.4) / 2, z);
+  }
+  addBox(root, RX * 2 + 0.6, WALL_H, 0.3, wallMat, 0, WALL_H / 2, Z1 + 0.15);
+  addBox(root, RX * 2, 1.25, 0.12, trimWood, 0, 0.625, Z1 - 0.06);
+  addBox(root, RX * 2, 0.12, 0.16, darkWood, 0, 1.31, Z1 - 0.08);
+  for (let x = -6.6; x <= 6.61; x += 0.825) {
+    addBox(root, 0.07, WALL_H - 1.4, 0.07, wallRib, x, 1.4 + (WALL_H - 1.4) / 2, Z1 - 0.04);
+  }
+  // Door frame, track, and the big sliding door pushed open to the side.
+  addBox(root, 0.38, DOOR_H, 0.36, darkWood, RX + 0.04, DOOR_H / 2, DOOR_Z0 - 0.18);
+  addBox(root, 0.38, DOOR_H, 0.36, darkWood, RX + 0.04, DOOR_H / 2, DOOR_Z1 + 0.18);
+  addBox(root, 0.42, 0.38, DOOR_Z1 - DOOR_Z0 + 0.72, darkWood, RX + 0.04, DOOR_H + 0.19, (DOOR_Z0 + DOOR_Z1) / 2);
+  addBox(root, 0.14, 0.16, 13.4, steel, RX + 0.46, DOOR_H + 0.44, 3.4);
+  addBox(root, 0.18, DOOR_H, 5.5, red, RX + 0.62, DOOR_H / 2, DOOR_Z1 + 3.05);
+  addBox(root, 0.2, 0.22, 5.5, gold, RX + 0.63, 0.95, DOOR_Z1 + 3.05);
+  addBox(root, 0.2, 0.22, 5.5, gold, RX + 0.63, 4.05, DOOR_Z1 + 3.05);
+
+  // Gable ends close the triangles under the roof.
+  const gableMat = lambert(0x2c4250, { roughness: 0.62, metalness: 0.25, side: THREE.DoubleSide });
+  const gableGeo = new THREE.BufferGeometry();
+  gableGeo.setAttribute('position', new THREE.Float32BufferAttribute([-RX, WALL_H, 0, RX, WALL_H, 0, 0, RIDGE_H, 0], 3));
+  gableGeo.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+  gableGeo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0.5, 1], 2));
+  const gableFront = new THREE.Mesh(gableGeo, gableMat);
+  gableFront.position.z = Z0 - 0.02;
+  root.add(gableFront);
+  const gableBack = new THREE.Mesh(gableGeo, gableMat);
+  gableBack.position.z = Z1 + 0.02;
+  root.add(gableBack);
+
+  // Pitched timber roof and trusses.
+  const slope = Math.atan2(RIDGE_H - WALL_H, RX);
+  const slopeLen = Math.hypot(RX, RIDGE_H - WALL_H) + 0.5;
+  const midY = (WALL_H + RIDGE_H) / 2;
+  addBox(root, slopeLen, 0.26, Z1 - Z0 + 0.8, roofMat, -RX / 2, midY + 0.08, (Z0 + Z1) / 2, 0, 0, slope);
+  addBox(root, slopeLen, 0.26, Z1 - Z0 + 0.8, roofMat, RX / 2, midY + 0.08, (Z0 + Z1) / 2, 0, 0, -slope);
+  for (const z of [-8.0, -4.4, -0.8, 2.8, 6.4]) {
+    addBox(root, RX * 2, 0.28, 0.26, trimWood, 0, WALL_H - 0.05, z);
+    addBox(root, slopeLen - 0.7, 0.2, 0.22, trimWood, -RX / 2, midY - 0.2, z, 0, 0, slope);
+    addBox(root, slopeLen - 0.7, 0.2, 0.22, trimWood, RX / 2, midY - 0.2, z, 0, 0, -slope);
+    addBox(root, 0.2, RIDGE_H - WALL_H - 0.1, 0.22, trimWood, 0, midY - 0.1, z);
+    addBox(root, 3.3, 0.16, 0.18, trimWood, -1.72, WALL_H + 0.62, z, 0, 0, -0.58);
+    addBox(root, 3.3, 0.16, 0.18, trimWood, 1.72, WALL_H + 0.62, z, 0, 0, 0.58);
+  }
+
+  // Warm pendant lamps.
+  const lampLights = [];
+  for (const z of [-4.4, -0.8, 2.8]) {
+    addCylinder(root, 0.03, 0.03, 1.25, 5, steel, 0, WALL_H - 0.68, z);
+    const shade = new THREE.Mesh(
+      new THREE.ConeGeometry(0.55, 0.44, 12, 1, true),
+      lambert(0x23343c, { roughness: 0.5, metalness: 0.5, side: THREE.DoubleSide })
+    );
+    shade.position.set(0, WALL_H - 1.42, z);
+    root.add(shade);
+    addSphere(root, 0.15, basic(0xffe3ae, { toneMapped: false }), 0, WALL_H - 1.6, z, 1, 1, 1, 8);
+    const light = new THREE.PointLight(0xffc37c, 78, 24, 1.6);
+    light.position.set(0, WALL_H - 1.74, z);
+    root.add(light);
+    lampLights.push(light);
+  }
+
+  // Big projector screen on the front wall.
+  addBox(root, SCREEN_W + 0.42, 0.2, 0.16, darkWood, 0, SCREEN_Y + SCREEN_H / 2 + 0.1, SCREEN_Z - 0.02);
+  addBox(root, SCREEN_W + 0.42, 0.2, 0.16, darkWood, 0, SCREEN_Y - SCREEN_H / 2 - 0.1, SCREEN_Z - 0.02);
+  addBox(root, 0.2, SCREEN_H + 0.4, 0.16, darkWood, -SCREEN_W / 2 - 0.1, SCREEN_Y, SCREEN_Z - 0.02);
+  addBox(root, 0.2, SCREEN_H + 0.4, 0.16, darkWood, SCREEN_W / 2 + 0.1, SCREEN_Y, SCREEN_Z - 0.02);
+
+  const slideCanvas = document.createElement('canvas');
+  slideCanvas.width = HANGAR_SLIDE_W;
+  slideCanvas.height = HANGAR_SLIDE_H;
+  const sctx = slideCanvas.getContext('2d');
+  const slideTex = new THREE.CanvasTexture(slideCanvas);
+  slideTex.colorSpace = THREE.SRGBColorSpace;
+  slideTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
+  const screenMat = new THREE.MeshBasicMaterial({ map: slideTex });
+  screenMat.color.setScalar(1.12);
+  const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_W, SCREEN_H), screenMat);
+  screenMesh.position.set(0, SCREEN_Y, SCREEN_Z);
+  root.add(screenMesh);
+
+  // Slideshow state: projector power, current slide, swap flash, and city reveals.
+  const show = {
+    power: 0, powerTarget: 0,
+    slide: 'cities',
+    swapT: 0,
+    cityShown: { baghdad: 0, fallujah: 0, telAviv: 0 },
+    cityTarget: { baghdad: 0, fallujah: 0, telAviv: 0 },
+    panT: 0, panDraw: 0,
+  };
+
+  function drawCitiesSlide() {
+    sctx.fillStyle = '#f2e8d5';
+    sctx.fillRect(0, 0, HANGAR_SLIDE_W, HANGAR_SLIDE_H);
+    const vig = sctx.createRadialGradient(640, 360, 180, 640, 360, 780);
+    vig.addColorStop(0, 'rgba(255,252,244,0)');
+    vig.addColorStop(1, 'rgba(84,56,28,0.2)');
+    sctx.fillStyle = vig;
+    sctx.fillRect(0, 0, HANGAR_SLIDE_W, HANGAR_SLIDE_H);
+    sctx.strokeStyle = '#9c1f2a';
+    sctx.lineWidth = 14;
+    slideRoundRect(sctx, 30, 30, HANGAR_SLIDE_W - 60, HANGAR_SLIDE_H - 60, 26);
+    sctx.stroke();
+    sctx.strokeStyle = '#c99a3a';
+    sctx.lineWidth = 4;
+    slideRoundRect(sctx, 54, 54, HANGAR_SLIDE_W - 108, HANGAR_SLIDE_H - 108, 16);
+    sctx.stroke();
+    const colX = [248, 640, 1032];
+    const fw = 228, fh = 152;
+    CITY_ORDER.forEach((id, i) => {
+      const amount = show.cityShown[id] || 0;
+      if (amount <= 0.001) return;
+      const city = CITIES[id];
+      const ease = 1 - Math.pow(1 - Math.min(1, amount), 3);
+      const scale = 0.86 + 0.14 * ease;
+      sctx.save();
+      sctx.globalAlpha = Math.min(1, ease * 1.3);
+      sctx.translate(colX[i], 360 + (1 - ease) * 22);
+      sctx.scale(scale, scale);
+      // Flag with a soft drop shadow, clipped to rounded corners.
+      sctx.fillStyle = 'rgba(40,26,12,0.22)';
+      slideRoundRect(sctx, -fw / 2 + 6, -150 + 7, fw, fh, 10);
+      sctx.fill();
+      sctx.save();
+      slideRoundRect(sctx, -fw / 2, -150, fw, fh, 8);
+      sctx.clip();
+      sctx.drawImage(hangarFlagCanvas(city.flag), -fw / 2, -150, fw, fh);
+      sctx.restore();
+      sctx.strokeStyle = '#2b2f3a';
+      sctx.lineWidth = 5;
+      slideRoundRect(sctx, -fw / 2, -150, fw, fh, 8);
+      sctx.stroke();
+      // City name under the flag.
+      sctx.fillStyle = '#1c2742';
+      sctx.font = '700 60px "Trebuchet MS", "Segoe UI", Arial, sans-serif';
+      sctx.textAlign = 'center';
+      sctx.textBaseline = 'middle';
+      sctx.fillText(city.name, 0, 62);
+      sctx.fillStyle = '#c99a3a';
+      sctx.fillRect(-52, 104, 104, 5);
+      sctx.restore();
+    });
+  }
+
+  function drawImageSlide(name) {
+    const img = HANGAR_SLIDE_IMAGES[name];
+    if (!img || !img.complete || !img.naturalWidth) return;
+    const zoom = 1.015 + Math.min(1, show.panT / 14) * 0.045;
+    const iw = HANGAR_SLIDE_W * zoom;
+    const ih = HANGAR_SLIDE_H * zoom;
+    const ox = (HANGAR_SLIDE_W - iw) / 2 + Math.sin(show.panT * 0.18) * 8;
+    const oy = (HANGAR_SLIDE_H - ih) / 2;
+    sctx.drawImage(img, ox, oy, iw, ih);
+    const vig = sctx.createRadialGradient(640, 360, 270, 640, 360, 790);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.36)');
+    sctx.fillStyle = vig;
+    sctx.fillRect(0, 0, HANGAR_SLIDE_W, HANGAR_SLIDE_H);
+  }
+
+  function drawSlide() {
+    sctx.setTransform(1, 0, 0, 1, 0, 0);
+    sctx.globalAlpha = 1;
+    sctx.fillStyle = '#07070c';
+    sctx.fillRect(0, 0, HANGAR_SLIDE_W, HANGAR_SLIDE_H);
+    if (show.slide) {
+      if (show.slide === 'cities') drawCitiesSlide();
+      else drawImageSlide(show.slide);
+    }
+    if (show.swapT > 0) {
+      sctx.globalAlpha = Math.min(1, show.swapT * show.swapT * 0.85);
+      sctx.fillStyle = '#fff6e2';
+      sctx.fillRect(0, 0, HANGAR_SLIDE_W, HANGAR_SLIDE_H);
+      sctx.globalAlpha = 1;
+    }
+    const dark = 1 - show.power;
+    if (dark > 0.002) {
+      sctx.fillStyle = `rgba(5, 6, 11, ${clamp(dark, 0, 1)})`;
+      sctx.fillRect(0, 0, HANGAR_SLIDE_W, HANGAR_SLIDE_H);
+    }
+    slideTex.needsUpdate = true;
+  }
+
+  // Projector on its cart, aimed at the screen.
+  const cartX = -1.18, cartZ = -0.25, cartTopY = 1.16;
+  addBox(root, 1.35, 0.08, 0.85, darkWood, cartX, cartTopY, cartZ);
+  for (const [dx, dz] of [[-0.58, -0.34], [0.58, -0.34], [-0.58, 0.34], [0.58, 0.34]]) {
+    addBox(root, 0.08, cartTopY - 0.04, 0.08, steel, cartX + dx, (cartTopY - 0.04) / 2, cartZ + dz);
+  }
+  addBox(root, 1.15, 0.05, 0.66, darkWood, cartX, 0.42, cartZ);
+  addCylinder(root, 0.27, 0.27, 0.09, 12, steel, cartX + 0.28, 0.5, cartZ + 0.04);
+  const proj = new THREE.Group();
+  proj.position.set(cartX, cartTopY + 0.04, cartZ);
+  root.add(proj);
+  addBox(proj, 0.66, 0.32, 0.5, steel, 0, 0.27, 0);
+  addBox(proj, 0.5, 0.05, 0.4, darkWood, 0, 0.45, 0);
+  addCylinder(proj, 0.2, 0.2, 0.06, 14, lambert(0x8d949c, { kind: 'metal' }), 0, 0.61, -0.02, 0, 0, Math.PI / 2);
+  addCylinder(proj, 0.07, 0.07, 0.08, 8, darkWood, 0, 0.61, -0.02, 0, 0, Math.PI / 2);
+  for (let i = 0; i < 4; i++) addBox(proj, 0.02, 0.16, 0.02, darkWood, -0.24 + i * 0.08, 0.2, -0.255);
+  addCylinder(proj, 0.1, 0.12, 0.2, 10, steel, 0, 0.27, 0.33, Math.PI / 2, 0, 0);
+  const lensMat = new THREE.MeshBasicMaterial({ color: 0xfff3d0, toneMapped: false });
+  lensMat.color.setScalar(0.12);
+  const lensMesh = new THREE.Mesh(new THREE.CircleGeometry(0.075, 12), lensMat);
+  lensMesh.position.set(0, 0.27, 0.432);
+  proj.add(lensMesh);
+  addSphere(proj, 0.02, basic(0xff4a3f, { toneMapped: false }), 0.24, 0.4, 0.18, 1, 1, 1, 6);
+  proj.lookAt(0, SCREEN_Y, SCREEN_Z);
+  proj.updateMatrixWorld(true);
+  const lensLocal = new THREE.Vector3(0, 0.27, 0.45);
+  const lensWorld = lensLocal.clone().applyMatrix4(proj.matrixWorld);
+  const lensGlow = glowSprite('#fff2cc', 1.5, 'hangar-proj');
+  lensGlow.material = lensGlow.material.clone();
+  lensGlow.material.userData = {};
+  lensGlow.material.opacity = 0;
+  lensGlow.position.copy(lensLocal);
+  proj.add(lensGlow);
+
+  // Visible light shaft from the lens to the screen, plus dust in the shaft.
+  const beamDir = new THREE.Vector3(0, SCREEN_Y, SCREEN_Z).sub(lensWorld);
+  const beamLen = beamDir.length();
+  const beamCanvas = document.createElement('canvas');
+  beamCanvas.width = 4;
+  beamCanvas.height = 64;
+  const bctx = beamCanvas.getContext('2d');
+  const bgrad = bctx.createLinearGradient(0, 0, 0, 64);
+  bgrad.addColorStop(0, 'rgba(255,245,220,0.85)');
+  bgrad.addColorStop(0.3, 'rgba(255,238,200,0.32)');
+  bgrad.addColorStop(0.68, 'rgba(255,238,200,0.05)');
+  bgrad.addColorStop(1, 'rgba(255,238,200,0)');
+  bctx.fillStyle = bgrad;
+  bctx.fillRect(0, 0, 4, 64);
+  const beamTex = new THREE.CanvasTexture(beamCanvas);
+  beamTex.colorSpace = THREE.SRGBColorSpace;
+  const beamGeo = new THREE.ConeGeometry(1.45, beamLen * 0.5, 28, 1, true);
+  const beamMat = new THREE.MeshBasicMaterial({
+    map: beamTex, color: 0xffedc4, transparent: true, opacity: 0, blending: THREE.AdditiveBlending,
+    depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false,
+  });
+  const beam = new THREE.Mesh(beamGeo, beamMat);
+  beam.position.copy(lensWorld).addScaledVector(beamDir, 0.25);
+  beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), beamDir.clone().normalize().negate());
+  beam.renderOrder = 4;
+  root.add(beam);
+  const dustCount = 60;
+  const dustBase = new Float32Array(dustCount * 3);
+  const dustPhase = new Float32Array(dustCount);
+  for (let i = 0; i < dustCount; i++) {
+    const k = 0.08 + Math.random() * 0.86;
+    const sx = (Math.random() - 0.5) * SCREEN_W * 1.06;
+    const sy = SCREEN_Y + (Math.random() - 0.5) * SCREEN_H * 1.06;
+    dustBase[i * 3] = lerp(lensWorld.x, sx, k);
+    dustBase[i * 3 + 1] = lerp(lensWorld.y, sy, k);
+    dustBase[i * 3 + 2] = lerp(lensWorld.z, SCREEN_Z + 0.05, k);
+    dustPhase[i] = Math.random() * Math.PI * 2;
+  }
+  const dustGeo = new THREE.BufferGeometry();
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(dustBase.slice(), 3));
+  const dustMat = new THREE.PointsMaterial({
+    color: 0xfff0cc, size: 0.05, transparent: true, opacity: 0, blending: THREE.AdditiveBlending,
+    depthWrite: false, toneMapped: false, sizeAttenuation: true,
+  });
+  const dustPts = new THREE.Points(dustGeo, dustMat);
+  dustPts.frustumCulled = false;
+  root.add(dustPts);
+  const screenLight = new THREE.PointLight(0xfff0d2, 0, 20, 1.6);
+  screenLight.position.set(0, SCREEN_Y, SCREEN_Z + 1.4);
+  root.add(screenLight);
+
+  // Santa's armchair and the side table with the elf radio.
+  const seatX = 0.35, seatZ = 2.35;
+  addBox(root, 1.12, 0.42, 0.92, darkRed, seatX, 0.52, seatZ);
+  addBox(root, 1.12, 1.18, 0.24, darkRed, seatX, 1.3, seatZ + 0.5);
+  addBox(root, 0.24, 0.62, 1.0, darkRed, seatX - 0.64, 0.8, seatZ);
+  addBox(root, 0.24, 0.62, 1.0, darkRed, seatX + 0.64, 0.8, seatZ);
+  addBox(root, 1.0, 0.14, 0.86, lambert(0xd9c7ad, { roughness: 0.9 }), seatX, 0.78, seatZ - 0.02);
+  for (const [dx, dz] of [[-0.48, -0.36], [0.48, -0.36], [-0.48, 0.36], [0.48, 0.36]]) {
+    addBox(root, 0.1, 0.34, 0.1, darkWood, seatX + dx, 0.17, seatZ + dz);
+  }
+  const tableX = 1.82, tableZ = 2.05;
+  addCylinder(root, 0.46, 0.46, 0.06, 14, trimWood, tableX, 0.8, tableZ);
+  addCylinder(root, 0.07, 0.09, 0.78, 8, darkWood, tableX, 0.4, tableZ);
+  addCylinder(root, 0.3, 0.34, 0.06, 12, darkWood, tableX, 0.04, tableZ);
+  const radioGrp = new THREE.Group();
+  radioGrp.position.set(tableX - 0.04, 0.83, tableZ);
+  radioGrp.rotation.y = -Math.PI * 0.42;
+  root.add(radioGrp);
+  addBox(radioGrp, 0.5, 0.3, 0.2, lambert(0x3d2a1c, { kind: 'wood' }), 0, 0.16, 0);
+  addBox(radioGrp, 0.42, 0.2, 0.03, lambert(0x241811, { kind: 'wood' }), 0, 0.16, 0.11);
+  const dialMat = new THREE.MeshBasicMaterial({ color: 0xffb45a, toneMapped: false });
+  dialMat.color.setRGB(1.0, 0.66, 0.3).multiplyScalar(0.3);
+  const dial = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.08), dialMat);
+  dial.position.set(-0.11, 0.2, 0.13);
+  radioGrp.add(dial);
+  for (let i = 0; i < 4; i++) addBox(radioGrp, 0.28, 0.02, 0.02, gold, 0.06, 0.11 + i * 0.035, 0.13);
+  for (const x of [-0.13, 0.0, 0.13]) addCylinder(radioGrp, 0.032, 0.032, 0.035, 8, darkWood, x, 0.05, 0.12, Math.PI / 2, 0, 0);
+  addCylinder(radioGrp, 0.012, 0.014, 0.72, 5, steel, 0.2, 0.64, -0.05, 0.12, 0, -0.16);
+  const radioLight = new THREE.PointLight(0xffb066, 3.2, 4.5, 1.6);
+  radioLight.position.set(tableX - 0.3, 1.15, tableZ - 0.2);
+  root.add(radioLight);
+
+  // Festive string lights framing the screen wall.
+  const bulbCols = [0xffd166, 0xff5a4f, 0x58d68d, 0x5dade2, 0xffffff];
+  for (let i = 0; i < 23; i++) {
+    const x = -5.5 + i * 0.5;
+    const y = 6.24 + 0.26 * Math.pow(x / 5.5, 2);
+    addSphere(root, 0.065, basic(bulbCols[i % bulbCols.length], { toneMapped: false }), x, y, Z0 + 0.16, 1, 1, 1, 6);
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 11; i++) {
+      addSphere(root, 0.055, basic(bulbCols[(i + (side > 0 ? 2 : 0)) % bulbCols.length], { toneMapped: false }), side * 5.55, 0.95 + i * 0.5, Z0 + 0.16, 1, 1, 1, 6);
+    }
+  }
+  // Wreath beside the screen.
+  const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.21, 6, 18), lambert(0x1f8a4c, { kind: 'foliage' }));
+  wreath.position.set(-6.15, 4.7, Z0 + 0.18);
+  root.add(wreath);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    addSphere(root, 0.1, basic(bulbCols[i % 3], { toneMapped: false }), -6.15 + Math.cos(a) * 0.82, 4.7 + Math.sin(a) * 0.82, Z0 + 0.36, 1, 1, 1, 6);
+  }
+  addBox(root, 0.42, 0.3, 0.16, red, -6.15, 3.9, Z0 + 0.4, 0, 0, 0.4);
+
+  // Left wall: workbench, pegboard tools, shelves, and gifts.
+  addBox(root, 1.15, 0.12, 4.4, trimWood, -6.42, 1.02, -3.2);
+  for (const dz of [-2.0, 0, 2.0]) addBox(root, 0.12, 0.96, 0.12, darkWood, -6.42, 0.48, -3.2 + dz);
+  addBox(root, 0.08, 2.2, 4.4, trimWood, -RX + 0.1, 3.1, -3.2);
+  for (let i = 0; i < 6; i++) {
+    const tz = -4.9 + i * 0.68;
+    addBox(root, 0.06, 0.62 + (i % 2) * 0.2, 0.12, steel, -RX + 0.17, 3.25, tz);
+    addBox(root, 0.08, 0.14, 0.3, steel, -RX + 0.17, 3.6 + (i % 2) * 0.2, tz);
+  }
+  for (const yy of [2.05, 1.85]) {
+    addBox(root, 0.36, 0.06, 2.0, trimWood, -RX + 0.32, yy, 1.7);
+  }
+  for (let i = 0; i < 4; i++) {
+    const w = 0.42 + (i % 2) * 0.14, h = 0.34 + (i % 3) * 0.08;
+    const gx = -RX + 0.34, gz = 0.9 + i * 0.5;
+    addBox(root, w, h, w, lambert(giftCols[i % giftCols.length], { roughness: 0.5 }), gx, 2.1 + h / 2, gz, i * 0.4);
+    addBox(root, w + 0.04, h + 0.04, 0.07, gold, gx, 2.1 + h / 2, gz, i * 0.4);
+  }
+  // Gift stacks around the room.
+  const giftSpots = [
+    [-5.9, 0, -8.9, 1.5, 1.2, 1.4, 0.3], [-5.8, 1.25, -8.9, 1.05, 0.9, 1.0, 0.7], [-4.5, 0, -9.1, 1.1, 0.9, 1.1, 1.1],
+    [5.9, 0, 7.3, 1.6, 1.3, 1.4, 0.2], [5.7, 1.35, 7.3, 1.05, 0.85, 1.0, 0.6], [4.5, 0, 7.4, 1.2, 0.95, 1.2, 1.2],
+    [6.2, 0, -0.9, 1.25, 1.05, 1.2, 0.5], [6.05, 1.1, -0.9, 0.8, 0.7, 0.8, 0.9],
+  ];
+  giftSpots.forEach(([x, y, z, w, h, d, ry], i) => {
+    addBox(root, w, h, d, lambert(giftCols[i % giftCols.length], { roughness: 0.5 }), x, y + h / 2, z, ry);
+    addBox(root, w + 0.05, h + 0.05, 0.16, gold, x, y + h / 2, z, ry);
+    addBox(root, 0.16, h + 0.05, d + 0.05, gold, x, y + h / 2, z, ry);
+    addSphere(root, w * 0.16, gold, x, y + h + 0.1, z, 1.3, 0.6, 1.2, 6);
+  });
+
+  // Exterior: snowy yard, runway right outside the door, sleigh, and portal.
+  const yard = new THREE.Mesh(new THREE.CircleGeometry(170, 40), snowMat);
+  yard.rotation.x = -Math.PI / 2;
+  yard.position.set(40, -0.06, -10);
+  yard.userData.noCastShadow = true;
+  root.add(yard);
+  const runwayX = 18.6;
+  addBox(root, 13, 0.2, 160, lambert(0x7fa8da, { roughness: 0.24, envMapIntensity: 1.2 }), runwayX, -0.02, -35);
+  addBox(root, 0.9, 0.22, 160, basic(0xfff3d0), runwayX - 5.6, 0.02, -35);
+  addBox(root, 0.9, 0.22, 160, basic(0xfff3d0), runwayX + 5.6, 0.02, -35);
+  for (let z = 34; z >= -100; z -= 10) {
+    addBox(root, 0.5, 0.22, 3.4, basic(0xfff3d0), runwayX, 0.02, z);
+  }
+  for (let z = 30; z >= -90; z -= 8) {
+    addSphere(root, 0.19, basic(0x9fe8ff, { toneMapped: false }), runwayX - 6.4, 0.24, z, 1, 1, 1, 6);
+    addSphere(root, 0.19, basic(0xffe3a0, { toneMapped: false }), runwayX + 6.4, 0.24, z, 1, 1, 1, 6);
+  }
+  // Snow banks framing the door exit.
+  for (const [x, z, r] of [[9.2, -0.6, 2.6], [9.6, 7.4, 3.0], [13.5, -2.8, 3.2], [14.5, 8.6, 3.4], [33, 5, 4.5], [36, -18, 5]]) {
+    addSphere(root, r, snowMat, x, -r * 0.55, z, 1.7, 0.45, 1.2, 10);
+  }
+  // Pines around the airfield.
+  for (const [x, z, s] of [[32, 18, 1.4], [38, -10, 1.7], [46, 10, 1.5], [54, -24, 1.8], [60, 22, 1.6], [34, -34, 1.4], [45, 33, 1.3], [70, -4, 1.7], [50, -46, 1.5]]) {
+    addPine(root, x, z, s);
+  }
+  // The Bifrost portal at the head of the runway.
+  const portal = new THREE.Group();
+  portal.position.set(runwayX, 43, -112);
+  const rainbow = [0xff3b30, 0xff9f1c, 0xffe14d, 0x3ddc84, 0x34c3ff, 0x4d7cff, 0xb06bff];
+  rainbow.forEach((c, i) => {
+    const torus = new THREE.Mesh(new THREE.TorusGeometry(19 + i * 1.05, 0.55, 6, 48), basic(c, { toneMapped: false }));
+    torus.position.z = -i * 0.14;
+    portal.add(torus);
+  });
+  const portalDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(19, 36),
+    new THREE.MeshBasicMaterial({ color: 0xc6f2ff, transparent: true, opacity: 0.36, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
+  );
+  portal.add(portalDisc);
+  const portalGlow = glowSprite('#9fe8ff', 118, 'hangar-portal');
+  portalGlow.material = portalGlow.material.clone();
+  portalGlow.material.userData = {};
+  portal.add(portalGlow);
+  root.add(portal);
+
+  // A runway floodlight warms the snow and the parked sleigh by the door.
+  {
+    const fx = 12.9, fz = 7.9;
+    addCylinder(root, 0.11, 0.15, 8.4, 6, steel, fx, 4.2, fz);
+    addBox(root, 0.9, 0.1, 0.1, steel, fx + 0.35, 8.35, fz);
+    addBox(root, 0.6, 0.24, 0.4, darkWood, fx + 0.8, 8.3, fz);
+    addSphere(root, 0.14, basic(0xffe3ae, { toneMapped: false }), fx + 0.8, 8.14, fz, 1, 1, 1, 6);
+    const glow = glowSprite('#ffe7bd', 6, 'hangar-flood');
+    glow.position.set(fx + 0.8, 8.14, fz);
+    root.add(glow);
+    const flood = new THREE.PointLight(0xffe0b4, 95, 36, 1.6);
+    flood.position.set(fx + 1.2, 8.0, 5.6);
+    root.add(flood);
+  }
+
+  // The sleigh and team parked on the runway, waiting outside the door.
+  const rig = createPlayerRig();
+  rig.group.position.set(runwayX, 1.95, 2.8);
+  rig.group.rotation.set(0, 0, 0, 'YXZ');
+  rig.setView('reins');
+  rig.setRudolphLight(true, true);
+  root.add(rig.group);
+  const allAlive = Object.fromEntries(REINDEER.map((r) => [r.id, true]));
+
+  const snow = createSnowfall({ count: 700, radius: 65, height: 30, size: 0.55, opacity: 0.85, seed: 23, baseY: 0 });
+  snow.points.position.set(26, 0, 0);
+  root.add(snow.points);
+
+  function setProjector(on) {
+    show.powerTarget = on ? 1 : 0;
+  }
+
+  function setSlide(name) {
+    show.slide = name;
+    show.swapT = name ? 1 : 0;
+    show.panT = 0;
+    show.panDraw = 0;
+    drawSlide();
+  }
+
+  function revealCity(cityId) {
+    if (!(cityId in show.cityTarget) || show.cityTarget[cityId] >= 1) return;
+    show.cityTarget[cityId] = 1;
+  }
+
+  function getSlideState() {
+    return {
+      slide: show.slide,
+      power: Math.round(show.power * 1000) / 1000,
+      projectorOn: show.powerTarget > 0.5,
+      swapT: Math.round(show.swapT * 1000) / 1000,
+      cities: Object.fromEntries(CITY_ORDER.map((id) => [id, Math.round((show.cityShown[id] || 0) * 1000) / 1000])),
+    };
+  }
+
+  function tick(t, dt, view = {}) {
+    snow.update(dt, t);
+    portal.rotation.z = t * 0.12;
+    portalDisc.rotation.z = -t * 0.2;
+    portalGlow.material.opacity = 0.75 + 0.15 * Math.sin(t * 2.1);
+    rig.animate(t, 0.18, allAlive, {});
+    const speaking = !!view.speaking;
+    dialMat.color.setRGB(1.0, 0.66, 0.3).multiplyScalar(0.28 + (speaking ? 0.4 + 0.08 * Math.sin(t * 16) : 0));
+    radioLight.intensity = 2.6 + (speaking ? 1.4 + 0.4 * Math.sin(t * 16) : 0);
+    for (let i = 0; i < lampLights.length; i++) lampLights[i].intensity = 78 * (0.97 + 0.03 * Math.sin(t * 1.9 + i * 2.1));
+
+    // Projector power, slide swap flash, and city pair reveals.
+    let dirty = false;
+    if (Math.abs(show.power - show.powerTarget) > 0.0005) {
+      const dir = Math.sign(show.powerTarget - show.power);
+      show.power = clamp(show.power + dir * dt * 3.4, 0, 1);
+      dirty = true;
+    }
+    if (show.swapT > 0) {
+      show.swapT = Math.max(0, show.swapT - dt / 0.34);
+      dirty = true;
+    }
+    for (const id of CITY_ORDER) {
+      const cur = show.cityShown[id] || 0;
+      if (show.cityTarget[id] > cur) {
+        show.cityShown[id] = Math.min(1, cur + dt / 0.42);
+        dirty = true;
+      }
+    }
+    if (show.slide && show.slide !== 'cities' && show.powerTarget > 0.5) {
+      show.panT += dt;
+      if (show.panT - show.panDraw > 0.08) {
+        show.panDraw = show.panT;
+        dirty = true;
+      }
+    }
+    if (dirty) drawSlide();
+
+    const flick = show.power > 0 && show.power < 1 ? 0.78 + 0.22 * Math.sin(t * 71) : 1;
+    const glow = show.power * flick;
+    lensMat.color.setScalar(0.1 + 1.5 * glow);
+    lensGlow.material.opacity = 0.85 * glow;
+    beamMat.opacity = 0.26 * glow;
+    beam.visible = glow > 0.01;
+    dustMat.opacity = 0.7 * glow;
+    dustPts.visible = glow > 0.01;
+    screenLight.intensity = 20 * glow;
+    if (dustPts.visible) {
+      const pos = dustGeo.attributes.position.array;
+      for (let i = 0; i < dustCount; i++) {
+        const ph = dustPhase[i];
+        pos[i * 3] = dustBase[i * 3] + Math.sin(t * 0.23 + ph) * 0.16;
+        pos[i * 3 + 1] = dustBase[i * 3 + 1] + Math.sin(t * 0.31 + ph * 1.7) * 0.12;
+        pos[i * 3 + 2] = dustBase[i * 3 + 2] + Math.cos(t * 0.19 + ph) * 0.12;
+      }
+      dustGeo.attributes.position.needsUpdate = true;
+    }
+  }
+
+  drawSlide();
+
+  const anchors = {
+    seat: [0.35, 1.2, 2.0],
+    screen: [0, SCREEN_Y, SCREEN_Z],
+    stand: [0.35, 1.68, 1.78],
+    doorLook: [17.8, 2.7, 2.7],
+    runP1: [7.1, 1.72, 2.75],
+    runEnd: [14.6, 1.74, 1.6],
+    runLook: [runwayX, 4.4, -14],
+  };
+
+  return {
+    root, rig, anchors, tick,
+    setProjector, setSlide, revealCity, getSlideState,
   };
 }
 
