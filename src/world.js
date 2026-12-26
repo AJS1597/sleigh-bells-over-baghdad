@@ -342,10 +342,12 @@ export function buildNorthPole(scene, renderer) {
   const gold = lambert(0xf2b632, { kind: 'gold' });
   addBox(workshop, 42, 20, 28, red, 0, 10, 0);
   addBox(workshop, 44, 1.1, 30, wood, 0, 0.55, 0);
-  // Stepped snow roof
+  // Stepped snow roof with solid red tiers so no layer floats
   addBox(workshop, 46, 1.0, 32, snowMat, 0, 20.5, 0);
+  addBox(workshop, 30, 4.0, 20, red, 0, 23.0, 0);
   addBox(workshop, 32, 1.0, 22, snowMat, 0, 25.5, 0);
-  addBox(workshop, 14, 1.2, 12, snowMat, 0, 28.5, 0);
+  addBox(workshop, 12, 2.0, 10, darkRed, 0, 27.0, 0);
+  addBox(workshop, 14, 1.0, 12, snowMat, 0, 28.5, 0);
   addBox(workshop, 44, 0.8, 1.2, cream, 0, 16.5, 14.4);
   // Big doors
   addBox(workshop, 11, 12, 0.5, darkRed, 6, 6, 14.2);
@@ -1648,6 +1650,97 @@ export function buildCity(scene, renderer, cityId) {
     }
   }
 
+  // Literal iron dome over the second island (Tel Aviv final district).
+  // It is a solid riveted iron shell while any battery is live, then folds
+  // into an open iron cage over the island when all three batteries go down.
+  let ironDome = null;
+  if (layout.final) {
+    const R = layout.final.radius - 20;
+    const H = R * 0.62;
+    const group = new THREE.Group();
+    group.position.set(layout.final.x, 0, layout.final.z);
+    root.add(group);
+
+    // Riveted iron plate texture for the shell
+    const plateCanvas = document.createElement('canvas');
+    plateCanvas.width = 512; plateCanvas.height = 256;
+    const pc = plateCanvas.getContext('2d');
+    pc.fillStyle = '#6c737d';
+    pc.fillRect(0, 0, 512, 256);
+    const prng = mulberry32(layout.seed + 77);
+    for (let py = 0; py < 8; py++) {
+      for (let px = 0; px < 16; px++) {
+        const shade = 92 + Math.floor(prng() * 26);
+        pc.fillStyle = `rgb(${shade},${shade + 6},${shade + 14})`;
+        pc.fillRect(px * 32 + 1, py * 32 + 1, 30, 30);
+        pc.fillStyle = 'rgba(20,24,30,0.85)';
+        pc.fillRect(px * 32, py * 32, 32, 2);
+        pc.fillRect(px * 32, py * 32, 2, 32);
+        pc.fillStyle = 'rgba(190,200,212,0.75)';
+        for (const [rx, ry] of [[4, 4], [27, 4], [4, 27], [27, 27]]) {
+          pc.beginPath(); pc.arc(px * 32 + rx, py * 32 + ry, 1.5, 0, Math.PI * 2); pc.fill();
+        }
+      }
+    }
+    const plateTex = new THREE.CanvasTexture(plateCanvas);
+    plateTex.colorSpace = THREE.SRGBColorSpace;
+    plateTex.wrapS = THREE.RepeatWrapping;
+    plateTex.wrapT = THREE.ClampToEdgeWrapping;
+    plateTex.repeat.set(6, 2);
+    const shellMat = new THREE.MeshStandardMaterial({
+      map: plateTex, color: 0xd6dde6, metalness: 0.72, roughness: 0.46,
+      side: THREE.DoubleSide, transparent: true, opacity: 1,
+    });
+    const shellGeo = new THREE.SphereGeometry(1, 56, 28, 0, Math.PI * 2, 0, Math.PI / 2);
+    shellGeo.scale(R, H, R);
+    const shell = new THREE.Mesh(shellGeo, shellMat);
+    shell.position.y = 0.2;
+    shell.userData.ownGeometry = true;
+    shell.userData.ownMaterial = true;
+    shell.renderOrder = 3;
+    group.add(shell);
+
+    // Open iron cage: meridian ribs and latitude rings
+    const cageMat = new THREE.MeshStandardMaterial({
+      color: 0x434b56, metalness: 0.8, roughness: 0.42, transparent: true, opacity: 0,
+      emissive: 0x0e141c, emissiveIntensity: 0.6,
+    });
+    const cage = new THREE.Group();
+    cage.visible = false;
+    const ribCount = 12;
+    for (let i = 0; i < ribCount; i++) {
+      const pts = [];
+      for (let k = 0; k <= 32; k++) {
+        const a = (k / 32) * Math.PI;
+        pts.push(new THREE.Vector3(Math.cos(a) * R, Math.sin(a) * H + 0.2, 0));
+      }
+      const ribCurve = new THREE.CatmullRomCurve3(pts);
+      const rib = new THREE.Mesh(new THREE.TubeGeometry(ribCurve, 48, 2.0, 6, false), cageMat);
+      rib.rotation.y = (i / ribCount) * Math.PI * 2;
+      rib.userData.ownGeometry = true;
+      rib.userData.ownMaterial = true;
+      cage.add(rib);
+    }
+    for (const lat of [0, 0.26, 0.5, 0.72, 0.89]) {
+      const a = lat * Math.PI / 2;
+      const ringR = R * Math.cos(a);
+      const ringY = H * Math.sin(a) + 0.2;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(ringR, 1.9, 6, 72), cageMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = ringY;
+      ring.userData.ownGeometry = true;
+      ring.userData.ownMaterial = true;
+      cage.add(ring);
+    }
+    group.add(cage);
+
+    ironDome = {
+      group, shell, shellMat, cage, cageMat,
+      current: 0, target: 0, radius: R, height: H,
+      open() { ironDome.target = 1; },
+    };
+  }
+
   // Snowfall and progressive snow dusting
   const snowMain = createSnowfall({ count: 860, radius: layout.radius - 30, height: 150, size: 1.45, opacity: 0.92, seed: layout.seed + 1 });
   root.add(snowMain.points);
@@ -1742,6 +1835,7 @@ export function buildCity(scene, renderer, cityId) {
     tunnel.open = true;
     tunnel.gatePanel.visible = false;
     tunnel.greenLamps.visible = true;
+    if (ironDome) ironDome.open();
   }
 
   function retireDome(index) {
@@ -1753,7 +1847,7 @@ export function buildCity(scene, renderer, cityId) {
   }
 
   const world = {
-    cityId, layout, root, sky, colliders, houses, mainHouseCount, groundSlots, tunnel, domes, snowMain, snowFinal, cheerMain,
+    cityId, layout, root, sky, colliders, houses, mainHouseCount, groundSlots, tunnel, domes, ironDome, snowMain, snowFinal, cheerMain,
     mainRadius, finalCenter, rallyPoints: layout.tunnel ? layout.tunnel.controls.map(([x, z]) => ({ x, z })) : [],
     cheer: 0, cheerTarget: 0, localFog: 0,
     isInsideBoundary, projectToBoundary, tunnelCrash, buildingCrash, openTunnel, retireDome, domesRemaining,
@@ -1821,6 +1915,18 @@ export function buildCity(scene, renderer, cityId) {
         d.mesh.visible = d.current > 0.005;
         d.material.uniforms.uTime.value = t;
         d.material.uniforms.uOpacity.value = d.current;
+      }
+      if (ironDome) {
+        const id = ironDome;
+        if (id.current !== id.target || id.current < 1) {
+          id.current += (id.target - id.current) * Math.min(1, dt * 1.5);
+          if (id.target === 1 && id.current > 0.995) id.current = 1;
+          const o = id.current;
+          id.shell.visible = o < 0.995;
+          id.shellMat.opacity = 1 - o;
+          id.cage.visible = o > 0.01;
+          id.cageMat.opacity = o;
+        }
       }
     },
   };

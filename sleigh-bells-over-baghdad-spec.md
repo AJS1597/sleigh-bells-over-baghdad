@@ -406,7 +406,7 @@ Blaster damage is 25. Rocket damage is 125. "Hits" means direct blaster hits unl
 - Layout: white low-rise blocks with rounded balconies, a palm-lined seaside promenade, a beach edge, modern towers, a central boulevard, and a highway underpass at the city's far edge. Israeli flag banners mark civic buildings and the Iron Dome sites.
 - Landmarks: seafront promenade with lit palms, clusters of white rounded buildings, a tall glass tower, a central boulevard, a plaza with a large Israeli flag, and the Iron Dome battery sites on raised pads.
 - 10 houses in the main city and 6 in the final district. Their rings are spread from the seafront to the central blocks and beyond the tunnel.
-- Iron Dome: three batteries at fixed sites around the city, each with a red beacon and a giant translucent dome shimmer that arches over the city while any battery is live. The domes are visual only; the player can fly through the shimmer. Interceptors do the real work.
+- Iron Dome: three batteries at fixed sites around the city, each with a red beacon and a giant translucent dome shimmer that arches over the city while any battery is live. The shimmers are visual only; the player can fly through them. Interceptors do the real work. In addition, a literal iron dome encloses the second island (the final district): a solid riveted iron shell that hides the island while any battery is live. When all three batteries are down, the shell folds away into an open iron cage over the island. The cage is visual only. The tunnel is still the only way to reach the second island.
 - While the dome is live, a green world marker appears only after all three batteries transform. The entrance is a gated service tunnel portal at the far highway edge, marked by a large green chevron and a lit archway. Until then it is closed and dark.
 - Tunnel and final district are described below.
 - Victory: when the city is won, control smoothly shifts to a five-second victory flight. Snow falls over Tel Aviv, the three snow globes glow, reindeer transformed from jets peel in alongside the sleigh, bells ring, and a soft firework or aurora bloom fills the sky. HUD hides. Then the result screen opens.
@@ -415,7 +415,7 @@ Blaster damage is 25. Rocket damage is 125. "Hits" means direct blaster hits unl
 
 - Three batteries, all present from the start. Each fires homing interceptors from live pods while its dome shimmer is up.
 - Each transformed battery plays a burst of snow and bells and becomes a giant snow globe at its site. Its dome shimmer collapses into snowfall.
-- When all three batteries are transformed, the city dome shatters into an aurora of snow, no new interceptors launch, and the tunnel gate opens. Interceptors already in flight stay dangerous until they expire, are shot, decoyed, or hit.
+- When all three batteries are transformed, the city dome shatters into an aurora of snow, the iron dome over the second island turns into an open iron cage, no new interceptors launch, and the tunnel gate opens. Interceptors already in flight stay dangerous until they expire, are shot, decoyed, or hit.
 - The tunnel is flyable in both directions. This prevents a softlock if any main-city house is still undelivered when the player enters.
 - The final district holds 6 houses. Wave 3 enters when Santa first exits the tunnel. The city win check includes those 6 houses; Wave 3 is optional.
 - No new enemies spawn inside the tunnel.
@@ -891,7 +891,7 @@ A build is complete when all of the following are true in a desktop browser:
 **Iron Dome and tunnel**
 
 - Tel Aviv has three Iron Dome batteries, each firing homing interceptors from live pods. Interceptors home, can be decoyed by dust, can be shot down for a star-and-snow effect, and deal the listed damage on hit. Global cap is 3 in flight.
-- Transforming all three batteries stops new interceptors, ends the dome visual with an aurora/snowfall, and opens the tunnel gate. Interceptors already flying remain active until spent.
+- Transforming all three batteries stops new interceptors, ends the shimmer with an aurora/snowfall, turns the solid iron dome over the second island into an open iron cage, and opens the tunnel gate. Interceptors already flying remain active until spent. The tunnel is still the only route to the second island.
 - The tunnel is flyable both ways, has a wide entry, gentle bends, and a tight exit doorway. Any contact fails the city with "Crashed in the tunnel."
 - Exiting the tunnel into the final district spawns Wave 3. The final district holds 6 houses. All 16 houses are required for the win; threats and Wave 3 are optional.
 - Winning Tel Aviv starts the five-second victory flight with snow, glowing snow globes, flying reindeer, bells, and no HUD, then opens the result screen.
