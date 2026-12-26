@@ -956,43 +956,121 @@ export function buildIceDrift(scene, renderer) {
   const rng = mulberry32(5507);
   const snowMat = lambert(0xf7fbff, { kind: 'snow' });
   const pineMats = { trunk: lambert(0x4d3322), leaf: lambert(0x1b4d36, { kind: 'foliage' }), snow: snowMat };
-
-  // Snowbanks along the edges of the lake.
-  const bankGeo = new THREE.SphereGeometry(1, 8, 5);
-  const bankCount = 128;
-  const banks = new THREE.InstancedMesh(bankGeo, snowMat, bankCount);
   const dummy = new THREE.Object3D();
-  for (let i = 0; i < bankCount; i++) {
-    const side = i % 2 ? 1 : -1;
-    const z = 70 - (i / (bankCount - 1)) * (LEN + 310);
-    dummy.position.set(side * (HALF + 11 + rng() * 10), 0.6 + rng() * 0.5, z + (rng() - 0.5) * 14);
-    dummy.rotation.set(0, rng() * Math.PI, 0);
-    dummy.scale.set(5 + rng() * 5, 1.4 + rng() * 1.2, 7 + rng() * 7);
-    dummy.updateMatrix();
-    banks.setMatrixAt(i, dummy.matrix);
-  }
-  root.add(banks);
+  const tint = new THREE.Color();
 
-  // Far shore bank behind the finish line.
-  const shoreCount = 15;
-  const shoreWidth = LAKE_W - 60;
-  const shoreBanks = new THREE.InstancedMesh(bankGeo, snowMat, shoreCount);
-  for (let i = 0; i < shoreCount; i++) {
-    const t = shoreCount === 1 ? 0.5 : i / (shoreCount - 1);
-    dummy.position.set(-shoreWidth / 2 + t * shoreWidth + (rng() - 0.5) * 6, 0.55 + rng() * 0.45, -LEN - 18 - rng() * 8);
-    dummy.rotation.set(0, rng() * Math.PI, 0);
-    dummy.scale.set(8 + rng() * 6, 1.8 + rng() * 1.0, 9 + rng() * 6);
+  // Billowing snow drifts that roll up from both banks, backed by hills.
+  const driftGeo = new THREE.SphereGeometry(1, 10, 6);
+  const driftMat = lambert(0xf2f8ff, { kind: 'snow' });
+  const driftSpecs = [];
+  const addDrift = (x, y, z, sx, sy, sz, ry, c) => driftSpecs.push({ x, y, z, sx, sy, sz, ry, c });
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 150; i++) {
+      const z = 110 - rng() * (LEN + 380);
+      const sx = 6 + rng() * 7, sy = 1.1 + rng() * 1.9, sz = 9 + rng() * 12;
+      addDrift(side * (HALF + 8 + sx * 0.9 + rng() * 10), sy * 0.2, z, sx, sy, sz, rng() * Math.PI, 0.93 + rng() * 0.07);
+    }
+    for (let i = 0; i < 120; i++) {
+      const z = 110 - rng() * (LEN + 420);
+      const sx = 14 + rng() * 14, sy = 2.8 + rng() * 4.4, sz = 18 + rng() * 18;
+      addDrift(side * (HALF + 30 + sx * 0.7 + rng() * 30), sy * 0.25, z, sx, sy, sz, rng() * Math.PI, 0.88 + rng() * 0.1);
+    }
+    for (let i = 0; i < 80; i++) {
+      const z = 130 - rng() * (LEN + 480);
+      const sx = 30 + rng() * 32, sy = 8 + rng() * 13, sz = 34 + rng() * 36;
+      addDrift(side * (HALF + 60 + sx * 0.6 + rng() * 90), sy * 0.22, z, sx, sy, sz, rng() * Math.PI, 0.85 + rng() * 0.1);
+    }
+  }
+  // Far snow hills behind the North Pole.
+  for (let i = 0; i < 26; i++) {
+    const sx = 34 + rng() * 36, sy = 10 + rng() * 18, sz = 34 + rng() * 40;
+    addDrift((rng() * 2 - 1) * 300, sy * 0.2, -LEN - 190 - rng() * 130, sx, sy, sz, rng() * Math.PI, 0.84 + rng() * 0.1);
+  }
+  const drifts = new THREE.InstancedMesh(driftGeo, driftMat, driftSpecs.length);
+  driftSpecs.forEach((d, i) => {
+    dummy.position.set(d.x, d.y, d.z);
+    dummy.rotation.set(0, d.ry, 0);
+    dummy.scale.set(d.sx, d.sy, d.sz);
     dummy.updateMatrix();
-    shoreBanks.setMatrixAt(i, dummy.matrix);
-  }
-  root.add(shoreBanks);
+    drifts.setMatrixAt(i, dummy.matrix);
+    drifts.setColorAt(i, tint.setRGB(d.c, d.c * 1.01, Math.min(1, d.c * 1.05)));
+  });
+  drifts.instanceMatrix.needsUpdate = true;
+  if (drifts.instanceColor) drifts.instanceColor.needsUpdate = true;
+  drifts.frustumCulled = false;
+  root.add(drifts);
 
-  // Pines and lantern posts along both banks.
-  for (let i = 0; i < 28; i++) {
-    const side = i % 2 ? 1 : -1;
-    const z = -20 - (i / 27) * (LEN + 40) - rng() * 18;
-    addIcePine(root, side * (HALF + 14 + rng() * 10), z, 0.85 + rng() * 0.65, pineMats);
+  // Billowing pine forest wrapping both shores and the North Pole clearing.
+  const treeSpecs = [];
+  const addTree = (x, z, s) => treeSpecs.push({ x, z, s: Math.max(0.8, s), rot: rng() * Math.PI * 2, tint: rng() });
+  const forestRows = [
+    { off: 13, step: 6.0, chance: 0.95, lo: 1.5, hi: 2.4 },
+    { off: 22, step: 6.8, chance: 0.9, lo: 1.6, hi: 2.6 },
+    { off: 32, step: 7.6, chance: 0.82, lo: 1.7, hi: 2.8 },
+    { off: 45, step: 9.0, chance: 0.7, lo: 1.8, hi: 2.9 },
+    { off: 62, step: 11.0, chance: 0.6, lo: 1.9, hi: 3.0 },
+    { off: 86, step: 14.0, chance: 0.5, lo: 2.0, hi: 3.1 },
+    { off: 122, step: 18.0, chance: 0.4, lo: 2.1, hi: 3.2 },
+    { off: 168, step: 24.0, chance: 0.3, lo: 2.2, hi: 3.3 },
+  ];
+  const forestEnd = -LEN - 24;
+  for (const side of [-1, 1]) {
+    for (const row of forestRows) {
+      for (let z = 120; z > forestEnd; z -= row.step) {
+        if (rng() > row.chance) continue;
+        const wave = 1 + 0.26 * Math.sin(z * 0.028 + side * 1.5 + row.off * 0.11) + 0.14 * Math.sin(z * 0.009 + row.off * 0.05);
+        const s = (row.lo + rng() * (row.hi - row.lo)) * wave;
+        const off = row.off + (rng() - 0.5) * row.step * 0.7;
+        addTree(side * (HALF + off), z + (rng() - 0.5) * row.step * 0.8, s);
+      }
+    }
   }
+  // Forest wall behind the North Pole village.
+  for (let i = 0; i < 420; i++) {
+    const x = (rng() * 2 - 1) * 300;
+    const z = -LEN - 118 - rng() * 140;
+    if (Math.abs(x) < 130 && z > -LEN - 195) continue;
+    addTree(x, z, (2.0 + rng() * 1.1) * (1.12 + 0.22 * Math.sin(x * 0.03 + z * 0.02)));
+  }
+  const treeCount = treeSpecs.length;
+  const trunkGeo = new THREE.CylinderGeometry(0.4, 0.55, 1, 5);
+  const coneGeo = new THREE.ConeGeometry(1, 1, 6);
+  const treeTrunks = new THREE.InstancedMesh(trunkGeo, pineMats.trunk, treeCount);
+  const treeLeaves = new THREE.InstancedMesh(coneGeo, lambert(0xffffff, { kind: 'foliage' }), treeCount * 3);
+  const treeCaps = new THREE.InstancedMesh(coneGeo, lambert(0xf7fbff, { kind: 'snow' }), treeCount * 2);
+  let leafIdx = 0, capIdx = 0;
+  treeSpecs.forEach((tr, i) => {
+    const s = tr.s;
+    dummy.rotation.set(0, tr.rot, 0);
+    dummy.position.set(tr.x, 1.3 * s, tr.z);
+    dummy.scale.set(s, 2.6 * s, s);
+    dummy.updateMatrix();
+    treeTrunks.setMatrixAt(i, dummy.matrix);
+    const g = 0.7 + tr.tint * 0.5;
+    const leafCol = tint.setRGB(0.13 * g, 0.34 * g, 0.24 * g);
+    for (let k = 0; k < 3; k++) {
+      const r = (3.9 - k * 0.9) * s, h = (4.5 - k * 0.35) * s, y = (2.7 + k * 2.0) * s;
+      dummy.position.set(tr.x, y + h / 2, tr.z);
+      dummy.scale.set(r, h, r);
+      dummy.updateMatrix();
+      treeLeaves.setMatrixAt(leafIdx, dummy.matrix);
+      treeLeaves.setColorAt(leafIdx, leafCol);
+      leafIdx++;
+      if (k > 0) {
+        dummy.position.set(tr.x, y + h * 0.82, tr.z);
+        dummy.scale.set(r * 0.55, h * 0.32, r * 0.55);
+        dummy.updateMatrix();
+        treeCaps.setMatrixAt(capIdx++, dummy.matrix);
+      }
+    }
+  });
+  treeTrunks.instanceMatrix.needsUpdate = true;
+  treeLeaves.instanceMatrix.needsUpdate = true;
+  if (treeLeaves.instanceColor) treeLeaves.instanceColor.needsUpdate = true;
+  treeCaps.instanceMatrix.needsUpdate = true;
+  for (const m of [treeTrunks, treeLeaves, treeCaps]) { m.frustumCulled = false; root.add(m); }
+
+  // Lantern posts along both banks.
   const postMat = lambert(0x3a2a24);
   const lampMat = basic(0xffdf9e, { toneMapped: false });
   for (let i = 0; i < 16; i++) {
@@ -1141,33 +1219,172 @@ export function buildIceDrift(scene, renderer) {
   warmLight.position.set(0, 18, 8);
   finishGate.add(warmLight);
 
+  // Expansive North Pole: grand workshop, clock tower, elf cottages, candy-cane
+  // road, toy factory, giant tree and candy tower inside a snowy clearing.
   const shop = new THREE.Group();
-  shop.position.set(0, 0, -78);
+  shop.position.set(0, 0, -98);
   finishGate.add(shop);
-  addBox(shop, 46, 17, 22, redMat, 0, 8.5, 0);
-  addBox(shop, 50, 1.2, 26, snowMat, 0, 17.6, 0);
-  addBox(shop, 30, 4.0, 17, redMat, 0, 20.2, 0);
-  addBox(shop, 34, 1.0, 20, snowMat, 0, 22.7, 0);
-  addBox(shop, 12, 2.2, 10, lambert(0x7f1019), 0, 24.3, 0);
-  addBox(shop, 15, 1.0, 12, snowMat, 0, 25.9, 0);
-  addCylinder(shop, 2.2, 2.7, 14, 8, lambert(0x7f1019), -16, 26, -4);
-  addCylinder(shop, 2.8, 2.3, 1.2, 8, snowMat, -16, 33.4, -4);
-  for (const x of [-16, -4]) {
-    for (const y of [8, 13.5]) addBox(shop, 5, 3.4, 0.4, warmMat, x, y, 11.15);
+  addBox(shop, 54, 18, 26, redMat, 0, 9, 0);
+  addBox(shop, 58, 1.3, 30, snowMat, 0, 18.6, 0);
+  addBox(shop, 38, 5.2, 20, redMat, 0, 21.8, 0);
+  addBox(shop, 42, 1.2, 24, snowMat, 0, 25.0, 0);
+  addBox(shop, 15, 3.0, 12, lambert(0x7f1019), -6, 27.4, 0);
+  addBox(shop, 18, 1.1, 15, snowMat, -6, 29.6, 0);
+  addCylinder(shop, 2.2, 2.7, 15, 8, lambert(0x7f1019), 14, 28, -3);
+  addCylinder(shop, 2.9, 2.4, 1.3, 8, snowMat, 14, 36, -3);
+  // Clock tower.
+  const towerMat = lambert(0x8f1420);
+  addBox(shop, 12, 28, 12, towerMat, 27, 14, -2);
+  addBox(shop, 14, 1.2, 14, snowMat, 27, 28.6, -2);
+  addCylinder(shop, 0.4, 8.2, 11, 4, towerMat, 27, 34.6, -2);
+  addCylinder(shop, 0.4, 8.6, 1.4, 4, snowMat, 27, 38.4, -2);
+  addSphere(shop, 1.2, goldMat, 27, 41.2, -2);
+  addCylinder(shop, 2.8, 2.8, 0.5, 16, creamMat, 27, 22.5, 4.3, Math.PI / 2);
+  addBox(shop, 0.35, 2.0, 0.2, lambert(0x24262e), 27, 23.1, 4.7);
+  addBox(shop, 1.5, 0.32, 0.2, lambert(0x24262e), 27.65, 22.5, 4.7);
+  // Front windows, doors and porch.
+  for (const x of [-19, -10, 10, 19]) {
+    for (const y of [8.5, 13.5]) addBox(shop, 5, 3.6, 0.5, warmMat, x, y, 13.2);
   }
-  addBox(shop, 10, 10, 0.5, lambert(0x7f1019), 13, 5, 11.2);
-  const shopGlow = glowSprite('#ffdf9e', 55, 'ice-shop');
-  shopGlow.position.set(0, 16, 16);
+  addBox(shop, 9, 10.5, 0.6, lambert(0x7f1019), 0, 5.25, 13.3);
+  addBox(shop, 10.4, 0.7, 0.9, goldMat, 0, 10.8, 13.4);
+  addBox(shop, 0.7, 10.5, 0.9, goldMat, 0, 5.25, 13.4);
+  addBox(shop, 42, 0.8, 9, snowMat, 0, 11.0, 17.4);
+  for (const x of [-20, -10, 10, 20]) addCylinder(shop, 0.45, 0.55, 10.5, 6, postMat, x, 5.25, 21.6);
+  for (const x of [-13.5, -4.5, 4.5, 13.5]) addBox(shop, 5, 3.8, 0.5, warmMat, x, 8.5, 13.2);
+  const shopGlow = glowSprite('#ffdf9e', 75, 'ice-shop');
+  shopGlow.position.set(0, 18, 18);
   shop.add(shopGlow);
+
+  // Elf cottages line a road that runs from the finish into the village.
+  const wallMats = [
+    lambert(0xf3ead9, { kind: 'plaster' }),
+    lambert(0xb3362b),
+    lambert(0x2f6b4f),
+    lambert(0x8a5a3a, { kind: 'plaster' }),
+  ];
+  const doorMat = lambert(0x5b3a24);
+  const chimneyMat = lambert(0x7f1019);
+  function addCottage(x, z, w, h, d, ry, wallMat) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = ry;
+    addBox(g, w, h, d, wallMat, 0, h / 2, 0);
+    addBox(g, w + 0.9, 0.9, d + 0.9, snowMat, 0, h + 0.45, 0);
+    addBox(g, w * 0.72, h * 0.55, d * 0.76, redMat, 0, h + 0.9 + h * 0.275, 0);
+    addBox(g, w * 0.72 + 0.7, 0.6, d * 0.76 + 0.7, snowMat, 0, h + 0.9 + h * 0.55 + 0.3, 0);
+    addBox(g, 1.6, 2.8, 0.35, doorMat, 0, 1.35, d / 2 + 0.06);
+    for (const wx of [-w * 0.28, w * 0.28]) addBox(g, 1.3, 1.5, 0.24, warmMat, wx, h * 0.58, d / 2 + 0.07);
+    for (const sz of [-1, 1]) addBox(g, 0.24, 1.4, 1.4, warmMat, sz * (w / 2 + 0.04), h * 0.58, 0);
+    addCylinder(g, 0.5, 0.65, 3.8, 6, chimneyMat, w * 0.26, h + 2.0, -d * 0.2);
+    addCylinder(g, 0.7, 0.55, 0.7, 6, snowMat, w * 0.26, h + 4.2, -d * 0.2);
+    const glow = glowSprite('#ffdf9e', h * 2.2, 'ice-cottage');
+    glow.position.set(0, h * 0.6, d / 2 + 2.0);
+    g.add(glow);
+    finishGate.add(g);
+    return g;
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 6; i++) {
+      const z = -30 - i * 27 - rng() * 5;
+      const x = side * (84 + (i % 2) * 14 + rng() * 6);
+      addCottage(x, z, 11 + rng() * 4, 7 + rng() * 2.5, 10 + rng() * 3, side < 0 ? Math.PI / 2 : -Math.PI / 2, wallMats[(i + (side > 0 ? 1 : 0)) % wallMats.length]);
+    }
+  }
+
+  // Striped candy-cane lamp posts along the road to the workshop.
+  for (let i = 0; i < 5; i++) {
+    const z = -12 - i * 18;
+    for (const side of [-1, 1]) {
+      const x = side * (17 + i * 1.6);
+      for (let k = 0; k < 6; k++) addCylinder(finishGate, 0.3, 0.3, 1.1, 8, k % 2 ? creamMat : redMat, x, 0.55 + k * 1.1, z);
+      addCylinder(finishGate, 0.3, 0.3, 1.5, 8, redMat, x - side * 0.72, 7.15, z, 0, 0, Math.PI / 2);
+      const gl = glowSprite('#ffe7a0', 5.5, 'ice-road');
+      gl.position.set(x, 6.6, z);
+      finishGate.add(gl);
+    }
+  }
+
+  // Toy factory with sawtooth roof and smoking chimney.
+  const factory = new THREE.Group();
+  factory.position.set(-84, 0, -152);
+  finishGate.add(factory);
+  const factoryMat = lambert(0x2f6b4f);
+  addBox(factory, 44, 13, 24, factoryMat, 0, 6.5, 0);
+  addBox(factory, 46, 1.0, 26, snowMat, 0, 13.5, 0);
+  for (let i = 0; i < 4; i++) {
+    addBox(factory, 11, 5.5, 24, redMat, -16.5 + i * 11, 16.6, 0, 0, 0, 0.5);
+  }
+  for (const x of [-13, -4, 5, 14]) addBox(factory, 4.6, 3.2, 0.4, warmMat, x, 7.5, 12.2);
+  addBox(factory, 8, 8.5, 0.5, chimneyMat, 0, 4.25, 12.3);
+  addCylinder(factory, 2.6, 3.2, 30, 8, chimneyMat, 17, 28, -7);
+  addCylinder(factory, 3.4, 2.8, 1.4, 8, snowMat, 17, 43.6, -7);
+  for (let i = 0; i < 4; i++) {
+    addSphere(factory, 3.4 + i * 1.2, lambert(0xe8f1fb, { kind: 'snow' }), 17 + i * 4.5, 48 + i * 3.2, -7 - i * 1.5, 1.3, 0.85, 1.3, 7);
+  }
+  const factoryGlow = glowSprite('#ffdf9e', 40, 'ice-factory');
+  factoryGlow.position.set(0, 9, 15);
+  factory.add(factoryGlow);
+
+  // Candy tower on the right side of the road.
+  const tower = new THREE.Group();
+  tower.position.set(88, 0, -148);
+  finishGate.add(tower);
+  for (let k = 0; k < 10; k++) {
+    const r = 3.6 - k * 0.2;
+    addCylinder(tower, r, r, 3.4, 10, k % 2 ? creamMat : redMat, 0, 1.7 + k * 3.4, 0);
+  }
+  addSphere(tower, 3.2, goldMat, 0, 36.2, 0, 1, 1, 1, 8);
+  addCylinder(tower, 0.02, 2.8, 6.5, 8, redMat, 0, 40.4, 0);
+  const towerGlow = glowSprite('#ffe7a0', 30, 'ice-tower');
+  towerGlow.position.set(0, 38, 0);
+  tower.add(towerGlow);
+
+  // Giant Christmas tree behind the village, visible down the whole lake.
+  const bigTree = new THREE.Group();
+  bigTree.position.set(0, 0, -152);
+  finishGate.add(bigTree);
+  addCylinder(bigTree, 2.2, 3.0, 18, 8, lambert(0x4d3322), 0, 9, 0);
+  const treeLeaf = lambert(0x1b6b44, { kind: 'foliage' });
+  for (let k = 0; k < 6; k++) {
+    const r = 21 - k * 3.0, h = 16 - k * 1.1, y = 12 + k * 9.6;
+    addCylinder(bigTree, 0.15, r, h, 10, treeLeaf, 0, y + h / 2, 0);
+    addCylinder(bigTree, 0.1, r * 0.6, h * 0.36, 10, snowMat, 0, y + h * 0.84, 0);
+  }
+  const bulbMat = basic(0xffe07a, { toneMapped: false });
+  const bulbRed = basic(0xff5a4a, { toneMapped: false });
+  for (let i = 0; i < 42; i++) {
+    const t = i / 41;
+    const rr = 22 * (1 - t) * (0.75 + 0.25 * Math.sin(i * 2.3));
+    const a = i * 2.4;
+    const y = 17 + t * 48;
+    addSphere(bigTree, 0.8, i % 3 ? bulbMat : bulbRed, Math.cos(a) * rr, y, Math.sin(a) * rr, 1, 1, 1, 6);
+  }
+  const treeStar = new THREE.Mesh(new THREE.OctahedronGeometry(4.2, 0), basic(0xffd166, { toneMapped: false }));
+  treeStar.position.set(0, 72, 0);
+  bigTree.add(treeStar);
+  const treeGlow = glowSprite('#ffe7a0', 60, 'ice-bigtree');
+  treeGlow.position.set(0, 66, 0);
+  bigTree.add(treeGlow);
+  const treeLight = new THREE.PointLight(0xffc46a, 520, 190, 1.6);
+  treeLight.position.set(0, 34, 14);
+  bigTree.add(treeLight);
+
+  // Plaza glow at the end of the road.
+  const plazaLight = new THREE.PointLight(0xffb05a, 360, 150, 1.6);
+  plazaLight.position.set(0, 14, -38);
+  finishGate.add(plazaLight);
 
   for (const [x, z, s] of [[-HALF - 12, -LEN - 30, 1.25], [HALF + 13, -LEN - 36, 1.4], [-HALF - 16, -LEN - 95, 1.5], [HALF + 18, -LEN - 90, 1.6], [-HALF - 34, -LEN - 60, 1.5], [HALF + 36, -LEN - 55, 1.45]]) {
     addIcePine(root, x, z, s, pineMats);
   }
   const giftCols = [0xd62828, 0x1f8a4c, 0x2f6fd0, 0xf2c14e, 0xe07a2f];
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 22; i++) {
+    const nearVillage = i >= 10;
     const side = i % 2 ? 1 : -1;
     const w = 2.2 + rng() * 2.2, h = 2.0 + rng() * 2.2;
-    const x = side * (HALF + 7 + rng() * 6), z = -LEN - 12 - rng() * 22;
+    const x = nearVillage ? side * (34 + rng() * 34) : side * (HALF + 7 + rng() * 6);
+    const z = nearVillage ? -LEN - 14 - rng() * 70 : -LEN - 12 - rng() * 22;
     addBox(root, w, h, w, lambert(giftCols[i % giftCols.length], { roughness: 0.5 }), x, h / 2, z, rng());
     addBox(root, w + 0.12, h + 0.12, 0.35, goldMat, x, h / 2, z, rng());
   }
@@ -1216,8 +1433,10 @@ export function buildIceDrift(scene, renderer) {
     const hb = !!view.handbrake;
     const sink = view.sink || 0;
     const bob = Math.sin(t * 9 + z * 0.15) * 0.045 * Math.min(1, speed / 20);
+    const pitch = view.pitch || 0;
+    const roll = typeof view.roll === 'number' ? view.roll : -slip * 0.022 * Math.min(1, speed / 18);
     train.position.set(x, 0.02 + bob - sink, z);
-    train.rotation.set(clamp((hb ? 0.03 : 0) * Math.min(1, speed / 20), -0.05, 0.05), yaw, clamp(-slip * 0.022 * Math.min(1, speed / 18), -0.26, 0.26), 'YXZ');
+    train.rotation.set(clamp(pitch + (hb ? 0.02 : 0) * Math.min(1, speed / 20), -0.09, 0.09), yaw, clamp(roll, -0.24, 0.24), 'YXZ');
     snow.points.position.set(x, 0, z + 24);
     snow.update(dt, t);
     auroraGroup.position.set(x * 0.2, 0, z - 300);
@@ -1226,10 +1445,12 @@ export function buildIceDrift(scene, renderer) {
     const pulse = 1 + Math.sin(t * 2.2) * 0.06;
     gateGlow.scale.setScalar(45 * pulse);
     star.rotation.y = t * 0.8;
+    treeStar.rotation.y = t * 0.6;
+    treeGlow.scale.setScalar(60 * (1 + Math.sin(t * 1.7) * 0.08));
 
     // Snow spray kicked up while drifting or braking.
     sprayT -= dt;
-    const emitting = speed > 10 && (hb || Math.abs(slip) > 5.5);
+    const emitting = speed > 10 && (hb || Math.abs(slip) > 3.5);
     if (emitting && sprayT <= 0) {
       sprayT = 0.02;
       const rx = Math.cos(yaw), rz = -Math.sin(yaw);

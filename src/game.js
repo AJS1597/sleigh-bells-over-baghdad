@@ -973,14 +973,15 @@ export class Game {
     this.cityWorld = null;
     this.city = null;
     this.cityId = null;
-    this.setCameraFov(64);
+    this.setCameraFov(60);
     this.ice = {
       world, phase: 'intro', from,
       x: 0, z: 0, yaw: 0, vx: 0, vz: -ICE_DRIFT.startSpeed,
       steer: 0, handbrake: false, speed: ICE_DRIFT.startSpeed, slip: 0,
+      yawRate: 0, roll: 0, pitch: 0, shake: 0,
       crackZ: ICE_DRIFT.startGap, gap: ICE_DRIFT.startGap, time: 0,
       accumulator: 0, introT: 0, failT: 0, finishT: 0, warnCooldown: 0,
-      camX: 0, camZ: 27, reason: null,
+      camX: 0, camZ: 25, camY: 11.2, camLookX: 0, camLookZ: -20, camFov: 58, reason: null,
     };
     this.resetIceRun();
     this.ice.phase = 'intro';
@@ -1005,6 +1006,10 @@ export class Game {
     ice.handbrake = false;
     ice.speed = ICE_DRIFT.startSpeed;
     ice.slip = 0;
+    ice.yawRate = 0;
+    ice.roll = 0;
+    ice.pitch = 0;
+    ice.shake = 0;
     ice.crackZ = ICE_DRIFT.startGap;
     ice.gap = ICE_DRIFT.startGap;
     ice.time = 0;
@@ -1014,7 +1019,11 @@ export class Game {
     ice.finishT = 0;
     ice.warnCooldown = 0;
     ice.camX = 0;
-    ice.camZ = 27;
+    ice.camZ = 25;
+    ice.camY = 11.2;
+    ice.camLookX = 0;
+    ice.camLookZ = -20;
+    ice.camFov = 58;
     ice.reason = null;
     if (ice.world) ice.world.reset();
   }
@@ -1051,30 +1060,69 @@ export class Game {
     const keys = this.keys;
     const rawSteer = ((keys.has('KeyD') || keys.has('ArrowRight')) ? 1 : 0) - ((keys.has('KeyA') || keys.has('ArrowLeft')) ? 1 : 0);
     const hb = keys.has('Space') || keys.has('ShiftLeft') || keys.has('ShiftRight');
-    ice.steer = damp(ice.steer, rawSteer, 14, dt);
+    ice.steer = damp(ice.steer, rawSteer, rawSteer === 0 ? 8 : 11, dt);
     ice.handbrake = hb;
     const steer = clamp(ice.steer, -1, 1);
+
+    // Weighty steering: yaw rate builds and releases instead of snapping.
     const speedBefore = -ice.vz;
-    ice.yaw -= steer * (hb ? C.handbrakeSteer : C.steerRate) * dt * clamp(0.35 + Math.max(0, speedBefore) / 18, 0.35, 1);
-    ice.yaw = wrapAngle(ice.yaw);
+    const speedFactor = clamp(0.35 + Math.max(0, speedBefore) / 18, 0.35, 1);
+    const targetYawRate = -steer * (hb ? C.handbrakeSteer : C.steerRate) * speedFactor;
+    if (rawSteer !== 0) {
+      const response = hb ? C.handbrakeResponse : C.steerResponse;
+      ice.yawRate += (targetYawRate - ice.yawRate) * (1 - Math.exp(-response * dt));
+    } else {
+      ice.yawRate *= Math.exp(-C.steerReturn * dt);
+    }
+    ice.yawRate = clamp(ice.yawRate, -C.handbrakeSteer * 1.15, C.handbrakeSteer * 1.15);
+    ice.yaw = wrapAngle(ice.yaw + ice.yawRate * dt);
+
+    // Slight drift assist: with the handbrake off the train eases back toward
+    // the far shore and settles a slide, so small mistakes do not snowball.
+    if (!hb) {
+      if (rawSteer === 0) {
+        ice.yaw = wrapAngle(ice.yaw + (-ice.yaw) * (1 - Math.exp(-C.assistAlign * dt)));
+      }
+      if (Math.abs(ice.slip) > C.assistSlip || rawSteer === 0) {
+        const travelYaw = Math.atan2(-ice.vx, -ice.vz);
+        const dYaw = wrapAngle(travelYaw - ice.yaw);
+        const pull = rawSteer === 0 ? 1 : 0.55;
+        ice.yaw = wrapAngle(ice.yaw + dYaw * (1 - Math.exp(-C.assistAlign * pull * dt)));
+      }
+    }
+
     const fx = -Math.sin(ice.yaw), fz = -Math.cos(ice.yaw);
     const rx = Math.cos(ice.yaw), rz = -Math.sin(ice.yaw);
     let vf = ice.vx * fx + ice.vz * fz;
     let vr = ice.vx * rx + ice.vz * rz;
-    vf += C.accel * (hb ? C.handbrakeThrust : 1) * dt;
+    const prevVf = vf;
+    const top = clamp(vf / C.maxSpeed, 0, 1);
+    vf += C.accel * (hb ? C.handbrakeThrust : 1) * (1 - top * top * 0.55) * dt;
     vf *= Math.exp(-(hb ? C.handbrakeDrag : C.drag) * dt);
     if (vf > C.maxSpeed) vf = C.maxSpeed;
     vr *= Math.exp(-(hb ? C.handbrakeGrip : C.grip) * dt);
     ice.vx = fx * vf + rx * vr;
     ice.vz = fz * vf + rz * vr;
     const lim = C.halfWidth - 1.6;
-    if (ice.x > lim) { ice.x = lim; if (ice.vx > 0) ice.vx = -ice.vx * 0.25; }
-    if (ice.x < -lim) { ice.x = -lim; if (ice.vx < 0) ice.vx = -ice.vx * 0.25; }
+    let hitSide = false;
+    if (ice.x > lim) { ice.x = lim; hitSide = true; if (ice.vx > 0) ice.vx = -ice.vx * 0.22; }
+    if (ice.x < -lim) { ice.x = -lim; hitSide = true; if (ice.vx < 0) ice.vx = -ice.vx * 0.22; }
+    if (hitSide) {
+      ice.vz *= 0.985;
+      ice.shake = Math.max(ice.shake, clamp(Math.abs(ice.slip) / 22 + 0.25, 0, 1));
+    }
     ice.x += ice.vx * dt;
     ice.z += ice.vz * dt;
     ice.speed = Math.hypot(ice.vx, ice.vz);
     ice.slip = vr;
     ice.time += dt;
+
+    // Body weight transfer: roll into turns and pitch under braking and throttle.
+    const accelLong = (vf - prevVf) / Math.max(dt, 1e-4);
+    const latAccel = vf * ice.yawRate;
+    ice.pitch = damp(ice.pitch, clamp(accelLong * C.bodyPitch, -0.055, 0.055), 5.5, dt);
+    ice.roll = damp(ice.roll, clamp(-latAccel * C.bodyRoll, -0.17, 0.17), 6.5, dt);
+    ice.shake = Math.max(0, ice.shake - dt * 2.2);
 
     const pts = [-C.trainHalf, -C.trainHalf / 2, 0, C.trainHalf / 2, C.trainHalf];
     for (const h of ice.world.holes) {
@@ -1186,6 +1234,8 @@ export class Game {
       vz: live ? ice.vz : 0,
       speed: live ? ice.speed : 0,
       slip: live ? ice.slip : 0,
+      pitch: live ? ice.pitch : 0,
+      roll: live ? ice.roll : 0,
       handbrake: live && ice.handbrake,
       crackZ: ice.crackZ,
       sink: ice.phase === 'failed' ? Math.min(7, ice.failT * 7) : 0,
@@ -1198,27 +1248,40 @@ export class Game {
     if (!ice) return;
     const C = ICE_DRIFT;
     if (ice.phase === 'intro') {
+      this.setCameraFov(56);
       const a = 0.55 + Math.sin(ice.introT * 0.14) * 0.65;
       this.camera.position.set(Math.sin(a) * 34, 15 + Math.sin(ice.introT * 0.3) * 1.2, Math.cos(a) * 34 + 2);
       this.camera.lookAt(0, 4.5, -34);
     } else if (ice.phase === 'running') {
-      const k = dt > 0 ? 1 - Math.exp(-6 * dt) : 1;
-      ice.camX += (ice.x * 0.55 - ice.camX) * k;
-      ice.camZ += (ice.z + 27 - ice.camZ) * k;
+      const speed01 = clamp((ice.speed - C.startSpeed) / Math.max(1, C.maxSpeed - C.startSpeed), 0, 1);
+      ice.camFov = damp(ice.camFov, 58 + speed01 * 14, 2.6, dt);
+      this.setCameraFov(ice.camFov);
+      // Springy chase camera gives the train weight.
+      const k = dt > 0 ? 1 - Math.exp(-4.6 * dt) : 1;
+      ice.camX += (ice.x * 0.62 - ice.camX) * k;
+      ice.camZ += (ice.z + 25 + speed01 * 4 - ice.camZ) * k;
+      const yTarget = 11.2 + Math.sin(ice.time * 11) * 0.045 - (ice.handbrake ? 0.4 : 0);
+      ice.camY += (yTarget - ice.camY) * (dt > 0 ? 1 - Math.exp(-5 * dt) : 1);
+      const lookK = dt > 0 ? 1 - Math.exp(-5.5 * dt) : 1;
+      ice.camLookX += (ice.x + ice.vx * 0.16 - ice.camLookX) * lookK;
+      ice.camLookZ += (ice.z - 18 - ice.speed * 0.22 - ice.camLookZ) * lookK;
       const danger = clamp(1 - ice.gap / C.gapWarn, 0, 1);
-      const sh = danger * 0.38 + 0.04 * Math.min(1, ice.speed / C.maxSpeed);
+      const sh = danger * 0.38 + 0.025 * speed01 + (ice.shake || 0) * 0.22;
       const ox = (Math.random() - 0.5) * sh * 1.4;
       const oy = (Math.random() - 0.5) * sh;
-      this.camera.position.set(ice.camX + ox, 12.5 + oy, ice.camZ);
-      this.camera.lookAt(ice.x * 0.85, 3.0, ice.z - 19);
+      this.camera.position.set(ice.camX + ox, ice.camY + oy, ice.camZ);
+      this.camera.lookAt(ice.camLookX, 3.4, ice.camLookZ);
+      this.camera.rotateZ(clamp((ice.roll || 0) * 0.35 + (ice.yawRate || 0) * 0.045, -0.085, 0.085));
     } else if (ice.phase === 'won') {
+      this.setCameraFov(60);
       const a = 0.7 + ice.finishT * 0.35;
       const r = 27;
       this.camera.position.set(ice.x + Math.sin(a) * r, 13 + Math.sin(ice.finishT) * 0.6, ice.z + Math.cos(a) * r);
       this.camera.lookAt(ice.x, 4, ice.z);
     } else {
+      this.setCameraFov(60);
       const sh = Math.min(0.35, ice.failT * 0.9);
-      this.camera.position.set(ice.camX + (Math.random() - 0.5) * sh, 12.5 + (Math.random() - 0.5) * sh, ice.camZ);
+      this.camera.position.set(ice.camX + (Math.random() - 0.5) * sh, ice.camY + (Math.random() - 0.5) * sh, ice.camZ);
       this.camera.lookAt(ice.x * 0.85, 1.8, ice.z - 15);
     }
     this.camera.updateMatrixWorld(true);
