@@ -275,7 +275,7 @@ export class UI {
       <section class="screen screen-ice scrim" role="dialog" aria-modal="true" aria-labelledby="ice-intro-heading">
         <div class="panel panel-compact">
           <h2 id="ice-intro-heading">North Pole run</h2>
-          <p class="reason">Carry reinforcements to Santa. Dodge open water, and keep moving: the ice cracks behind you.</p>
+          <p class="reason">Cross the frozen lake to Santa. Dodge open water, and keep moving: the ice cracks behind you.</p>
           <p class="hint">A and D: steer. Space: handbrake. Tap the handbrake to drift.</p>
           <div class="menu-group">
             <button type="button" class="btn-primary" data-primary data-action="ice-start">Start run</button>

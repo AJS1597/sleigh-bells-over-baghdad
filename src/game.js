@@ -1061,7 +1061,7 @@ export class Game {
     const rx = Math.cos(ice.yaw), rz = -Math.sin(ice.yaw);
     let vf = ice.vx * fx + ice.vz * fz;
     let vr = ice.vx * rx + ice.vz * rz;
-    vf += C.accel * (hb ? 0.35 : 1) * dt;
+    vf += C.accel * (hb ? C.handbrakeThrust : 1) * dt;
     vf *= Math.exp(-(hb ? C.handbrakeDrag : C.drag) * dt);
     if (vf > C.maxSpeed) vf = C.maxSpeed;
     vr *= Math.exp(-(hb ? C.handbrakeGrip : C.grip) * dt);
@@ -4196,6 +4196,7 @@ export class Game {
       reason: ice.reason,
       nextCity: this.iceNextCity,
       holes: ice.world ? ice.world.holes.length : 0,
+      seed: ice.world ? ice.world.seed : null,
       unlocked: this.iceUnlocked,
     };
   }

@@ -835,45 +835,56 @@ function buildIceTrain() {
   return train;
 }
 
-function generateIceCourse() {
-  const rng = mulberry32(7731);
-  const holes = [];
-  const gates = [];
+// Random open-water holes scattered across the frozen lake. Every run gets a
+// fresh field. Holes cluster unevenly, leaving open lanes the player can pick.
+function generateIceField(seed) {
+  const rng = mulberry32(seed >>> 0);
   const HALF = ICE_DRIFT.halfWidth;
   const LEN = ICE_DRIFT.length;
-  let z = -130;
-  let lastSide = 0;
-  let idx = 0;
-  while (z > -LEN + 145) {
-    const prog = Math.min(1, (-z) / LEN);
-    if (idx < 2) {
-      const side = idx === 0 ? 1 : -1;
-      holes.push({ x: -side * 11, z, r: 6.5 });
-      gates.push({ z, gapX: side * 12 });
-      lastSide = side;
-      z -= 56;
-    } else {
-      const gapSide = -lastSide;
-      lastSide = gapSide;
-      const lane = 14 + prog * 2.5;
-      const gapEdge = gapSide * (lane - (9.5 - prog * 1.0));
-      const outer = -gapSide * (HALF + 8);
-      const a = Math.min(outer, gapEdge);
-      const b = Math.max(outer, gapEdge);
-      const span = b - a;
-      const rad = 7.5 + rng() * 1.0;
-      const count = Math.max(1, Math.ceil((span - 2 * rad) / (rad * 1.25)) + 1);
-      for (let k = 0; k < count; k++) {
-        const t = count === 1 ? 0.5 : k / (count - 1);
-        const cx = a + rad + t * (span - 2 * rad);
-        holes.push({ x: cx, z: z + (rng() - 0.5) * 2.5, r: rad * (0.92 + rng() * 0.16) });
-      }
-      gates.push({ z, gapX: gapSide * Math.min(HALF - 1.9, lane + 1.0) });
-      z -= (58 - prog * 10) + rng() * 5;
+  const COUNT = ICE_DRIFT.holeCount;
+  const MIN_R = ICE_DRIFT.holeMin;
+  const MAX_R = ICE_DRIFT.holeMax;
+  const PAD = 7;
+  const START_CLEAR = 95;
+  const FINISH_CLEAR = 78;
+  const AREA_Z = LEN - START_CLEAR - FINISH_CLEAR;
+  const minGap = ICE_DRIFT.holeGap || 10;
+  const holes = [];
+  const zMax = -(LEN - FINISH_CLEAR);
+  const fits = (x, z, r) => {
+    if (Math.abs(x) + r > HALF - PAD) return false;
+    if (z > -START_CLEAR + r || z < zMax - r) return false;
+    for (const h of holes) {
+      const dx = x - h.x, dz = z - h.z;
+      const d = r + h.r + minGap;
+      if (dx * dx + dz * dz < d * d) return false;
     }
-    idx++;
+    return true;
+  };
+  let guard = COUNT * 60;
+  while (holes.length < COUNT && guard-- > 0) {
+    const roll = rng();
+    const r = roll < 0.16 ? MAX_R - rng() * 1.8
+      : roll < 0.5 ? (MIN_R + MAX_R) * 0.5 + rng() * 2.2
+        : MIN_R + rng() * 2.6;
+    let x, z;
+    if (holes.length > 6 && rng() < 0.34) {
+      const base = holes[Math.floor(rng() * holes.length)];
+      const a = rng() * Math.PI * 2;
+      const d = base.r + r + minGap + 4 + rng() * 18;
+      x = base.x + Math.cos(a) * d;
+      z = base.z + Math.sin(a) * d;
+    } else {
+      x = (rng() * 2 - 1) * (HALF - PAD - r);
+      z = -(START_CLEAR + rng() * AREA_Z);
+    }
+    if (fits(x, z, r)) holes.push({ x, z, r });
   }
-  return { holes, gates };
+  return holes;
+}
+
+function randomIceSeed() {
+  return (Math.floor(Math.random() * 0xffffffff) >>> 0) || 1;
 }
 
 export function buildIceDrift(scene, renderer) {
@@ -934,9 +945,10 @@ export function buildIceDrift(scene, renderer) {
   });
 
   // Frozen lake surface.
-  const iceTex = iceSurfaceTexture(4, 31);
+  const LAKE_W = HALF * 2 + 160;
+  const iceTex = iceSurfaceTexture(10, 29);
   const iceMat = new THREE.MeshStandardMaterial({ map: iceTex, color: 0xdfeaf5, roughness: 0.42, metalness: 0.02, envMapIntensity: 0.55 });
-  const ice = new THREE.Mesh(new THREE.PlaneGeometry(190, LEN + 300), iceMat);
+  const ice = new THREE.Mesh(new THREE.PlaneGeometry(LAKE_W, LEN + 300), iceMat);
   ice.rotation.x = -Math.PI / 2;
   ice.position.set(0, 0, 80 - (LEN + 300) / 2);
   root.add(ice);
@@ -945,9 +957,9 @@ export function buildIceDrift(scene, renderer) {
   const snowMat = lambert(0xf7fbff, { kind: 'snow' });
   const pineMats = { trunk: lambert(0x4d3322), leaf: lambert(0x1b4d36, { kind: 'foliage' }), snow: snowMat };
 
-  // Snowbanks along the edges of the channel.
+  // Snowbanks along the edges of the lake.
   const bankGeo = new THREE.SphereGeometry(1, 8, 5);
-  const bankCount = 84;
+  const bankCount = 128;
   const banks = new THREE.InstancedMesh(bankGeo, snowMat, bankCount);
   const dummy = new THREE.Object3D();
   for (let i = 0; i < bankCount; i++) {
@@ -961,10 +973,24 @@ export function buildIceDrift(scene, renderer) {
   }
   root.add(banks);
 
+  // Far shore bank behind the finish line.
+  const shoreCount = 15;
+  const shoreWidth = LAKE_W - 60;
+  const shoreBanks = new THREE.InstancedMesh(bankGeo, snowMat, shoreCount);
+  for (let i = 0; i < shoreCount; i++) {
+    const t = shoreCount === 1 ? 0.5 : i / (shoreCount - 1);
+    dummy.position.set(-shoreWidth / 2 + t * shoreWidth + (rng() - 0.5) * 6, 0.55 + rng() * 0.45, -LEN - 18 - rng() * 8);
+    dummy.rotation.set(0, rng() * Math.PI, 0);
+    dummy.scale.set(8 + rng() * 6, 1.8 + rng() * 1.0, 9 + rng() * 6);
+    dummy.updateMatrix();
+    shoreBanks.setMatrixAt(i, dummy.matrix);
+  }
+  root.add(shoreBanks);
+
   // Pines and lantern posts along both banks.
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 28; i++) {
     const side = i % 2 ? 1 : -1;
-    const z = -20 - i * 68 - rng() * 18;
+    const z = -20 - (i / 27) * (LEN + 40) - rng() * 18;
     addIcePine(root, side * (HALF + 14 + rng() * 10), z, 0.85 + rng() * 0.65, pineMats);
   }
   const postMat = lambert(0x3a2a24);
@@ -983,56 +1009,71 @@ export function buildIceDrift(scene, renderer) {
   }
 
   // Open water holes (instanced discs + rims + shards).
-  const { holes, gates } = generateIceCourse();
+  // The field is regenerated from a new random seed on every run.
+  const MAX_HOLES = ICE_DRIFT.maxHoles;
   const holeWaterGeo = new THREE.CircleGeometry(1, 12);
   holeWaterGeo.rotateX(-Math.PI / 2);
   const holeWaterMat = new THREE.MeshStandardMaterial({ color: 0x030d1c, roughness: 0.32, metalness: 0.0, envMapIntensity: 0.12 });
   const holeRimGeo = new THREE.RingGeometry(0.97, 1.17, 12);
   holeRimGeo.rotateX(-Math.PI / 2);
   const holeRimMat = lambert(0xd9eeff, { roughness: 0.18, emissive: 0x1b3550, emissiveIntensity: 0.45 });
-  const holeWater = new THREE.InstancedMesh(holeWaterGeo, holeWaterMat, holes.length);
-  const holeRim = new THREE.InstancedMesh(holeRimGeo, holeRimMat, holes.length);
-  holes.forEach((h, i) => {
-    dummy.position.set(h.x, 0.062, h.z);
-    dummy.rotation.set(0, ((i * 47) % 360) * Math.PI / 180, 0);
-    dummy.scale.set(h.r * 1.03, 1, h.r * 0.94);
-    dummy.updateMatrix();
-    holeWater.setMatrixAt(i, dummy.matrix);
-    dummy.position.y = 0.072;
-    dummy.scale.set(h.r * 1.02, 1, h.r * 0.94);
-    dummy.updateMatrix();
-    holeRim.setMatrixAt(i, dummy.matrix);
-  });
+  const holeWater = new THREE.InstancedMesh(holeWaterGeo, holeWaterMat, MAX_HOLES);
+  const holeRim = new THREE.InstancedMesh(holeRimGeo, holeRimMat, MAX_HOLES);
+  holeWater.frustumCulled = false;
+  holeRim.frustumCulled = false;
   root.add(holeWater, holeRim);
   const shardGeo = new THREE.BoxGeometry(1, 1, 1);
   const shardMat = lambert(0xdff2ff, { roughness: 0.16, emissive: 0x234b6d, emissiveIntensity: 0.45 });
-  const shardCount = holes.length * 6;
-  const shards = new THREE.InstancedMesh(shardGeo, shardMat, shardCount);
-  let si = 0;
-  holes.forEach((h) => {
-    for (let k = 0; k < 6; k++) {
-      const a = rng() * Math.PI * 2;
-      const rr = h.r * 1.04 + rng() * 1.2;
-      dummy.position.set(h.x + Math.cos(a) * rr, 0.12 + rng() * 0.2, h.z + Math.sin(a) * rr);
-      dummy.rotation.set((rng() - 0.5) * 0.5, rng() * Math.PI, (rng() - 0.5) * 0.5);
-      dummy.scale.set(1.3 + rng() * 1.8, 0.28 + rng() * 0.38, 0.9 + rng() * 1.4);
-      dummy.updateMatrix();
-      shards.setMatrixAt(si++, dummy.matrix);
-    }
-  });
+  const shards = new THREE.InstancedMesh(shardGeo, shardMat, MAX_HOLES * 6);
+  shards.frustumCulled = false;
   root.add(shards);
+  let holes = [];
+  let currentSeed = 0;
+  function layoutField(seed) {
+    holes = generateIceField(seed);
+    const fieldRng = mulberry32((seed ^ 0x9e3779b9) >>> 0);
+    holes.forEach((h, i) => {
+      dummy.position.set(h.x, 0.062, h.z);
+      dummy.rotation.set(0, ((i * 47) % 360) * Math.PI / 180, 0);
+      dummy.scale.set(h.r * 1.03, 1, h.r * 0.94);
+      dummy.updateMatrix();
+      holeWater.setMatrixAt(i, dummy.matrix);
+      dummy.position.y = 0.072;
+      dummy.scale.set(h.r * 1.02, 1, h.r * 0.94);
+      dummy.updateMatrix();
+      holeRim.setMatrixAt(i, dummy.matrix);
+    });
+    holeWater.count = holes.length;
+    holeRim.count = holes.length;
+    holeWater.instanceMatrix.needsUpdate = true;
+    holeRim.instanceMatrix.needsUpdate = true;
+    let si = 0;
+    holes.forEach((h) => {
+      for (let k = 0; k < 6; k++) {
+        const a = fieldRng() * Math.PI * 2;
+        const rr = h.r * 1.04 + fieldRng() * 1.2;
+        dummy.position.set(h.x + Math.cos(a) * rr, 0.12 + fieldRng() * 0.2, h.z + Math.sin(a) * rr);
+        dummy.rotation.set((fieldRng() - 0.5) * 0.5, fieldRng() * Math.PI, (fieldRng() - 0.5) * 0.5);
+        dummy.scale.set(1.3 + fieldRng() * 1.8, 0.28 + fieldRng() * 0.38, 0.9 + fieldRng() * 1.4);
+        dummy.updateMatrix();
+        shards.setMatrixAt(si++, dummy.matrix);
+      }
+    });
+    shards.count = si;
+    shards.instanceMatrix.needsUpdate = true;
+  }
 
   // The crack front chasing from behind.
   const crackGroup = new THREE.Group();
   crackGroup.position.set(0, 0, ICE_DRIFT.startGap);
   root.add(crackGroup);
   const crackWaterMat = new THREE.MeshStandardMaterial({ color: 0x041226, roughness: 0.25, metalness: 0.05, envMapIntensity: 0.2 });
-  const crackWater = new THREE.Mesh(new THREE.PlaneGeometry(190, 1500), crackWaterMat);
+  const crackWater = new THREE.Mesh(new THREE.PlaneGeometry(LAKE_W, 1500), crackWaterMat);
   crackWater.rotation.x = -Math.PI / 2;
   crackWater.position.set(0, 0.05, 750);
   crackGroup.add(crackWater);
   const foam = new THREE.Mesh(
-    new THREE.PlaneGeometry(158, 2.2),
+    new THREE.PlaneGeometry(LAKE_W - 28, 2.2),
     basic(0xd8f1ff, { transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
   );
   foam.rotation.x = -Math.PI / 2;
@@ -1040,11 +1081,11 @@ export function buildIceDrift(scene, renderer) {
   crackGroup.add(foam);
   const edgeGeo = new THREE.BoxGeometry(1, 1, 1);
   const edgeMat = lambert(0xe4f3ff, { roughness: 0.18, emissive: 0x234b6d, emissiveIntensity: 0.4 });
-  const edgeCount = 150;
+  const edgeCount = 230;
   const crackEdge = new THREE.InstancedMesh(edgeGeo, edgeMat, edgeCount);
   for (let i = 0; i < edgeCount; i++) {
-    const floe = i >= 95;
-    const x = (rng() - 0.5) * 136;
+    const floe = i >= 150;
+    const x = (rng() - 0.5) * (LAKE_W - 12);
     const zz = floe ? 1.5 + rng() * 5 : (rng() - 0.5) * 3.0;
     dummy.position.set(x, floe ? 0.07 : 0.18 + rng() * 0.45, zz);
     dummy.rotation.set(floe ? (rng() - 0.5) * 0.12 : (rng() - 0.5) * 0.8, rng() * Math.PI, floe ? (rng() - 0.5) * 0.12 : (rng() - 0.5) * 0.8);
@@ -1053,13 +1094,13 @@ export function buildIceDrift(scene, renderer) {
     crackEdge.setMatrixAt(i, dummy.matrix);
   }
   crackGroup.add(crackEdge);
-  for (let i = -4; i <= 4; i++) {
-    const sp = glowSprite('#a8dcff', 6, 'ice-crack');
-    sp.position.set(i * 15, 1.3, 0.6);
+  for (let i = -10; i <= 10; i++) {
+    const sp = glowSprite('#a8dcff', 7, 'ice-crack');
+    sp.position.set(i * (LAKE_W / 22), 1.3, 0.6);
     crackGroup.add(sp);
   }
 
-  // Finish gate and North Pole workshop.
+  // Finish gate, finish line markers, and North Pole workshop.
   const finishGate = new THREE.Group();
   finishGate.position.set(0, 0, -LEN - 1);
   root.add(finishGate);
@@ -1067,14 +1108,23 @@ export function buildIceDrift(scene, renderer) {
   const creamMat = lambert(0xf3ead9, { kind: 'plaster' });
   const goldMat = lambert(0xf2b632, { kind: 'gold' });
   const warmMat = basic(0xffdf9e, { toneMapped: false });
+  const ARCH = 34;
   for (const side of [-1, 1]) {
-    const x = side * (HALF + 4.5);
+    const x = side * ARCH;
     for (let i = 0; i < 7; i++) addCylinder(finishGate, 1.0, 1.0, 3.8, 8, i % 2 ? creamMat : redMat, x, i * 3.8 + 1.9, 0);
     addSphere(finishGate, 1.6, goldMat, x, 27.4, 0, 1, 1, 1, 8);
   }
-  addBox(finishGate, (HALF + 4.5) * 2, 2.6, 2.0, redMat, 0, 25.5, 0);
-  addBox(finishGate, (HALF + 4.5) * 2, 0.45, 2.3, creamMat, 0, 24.0, 0);
-  addBox(finishGate, (HALF + 4.5) * 2, 0.45, 2.3, creamMat, 0, 27.0, 0);
+  addBox(finishGate, ARCH * 2, 2.6, 2.0, redMat, 0, 25.5, 0);
+  addBox(finishGate, ARCH * 2, 0.45, 2.3, creamMat, 0, 24.0, 0);
+  addBox(finishGate, ARCH * 2, 0.45, 2.3, creamMat, 0, 27.0, 0);
+  // Low striped posts mark the finish line across the whole far shore.
+  const markerCount = Math.floor((HALF - 12) / 14);
+  for (let i = -markerCount; i <= markerCount; i++) {
+    if (Math.abs(i) * 14 < ARCH + 5) continue;
+    const x = i * 14;
+    addCylinder(finishGate, 0.35, 0.45, 4.4, 6, i % 2 ? redMat : creamMat, x, 2.2, 0);
+    addBox(finishGate, 2.2, 1.5, 0.22, i % 2 ? creamMat : redMat, x + 1.35, 3.65, 0);
+  }
   const star = new THREE.Mesh(new THREE.OctahedronGeometry(3.6, 0), basic(0xffd166, { toneMapped: false }));
   star.position.set(0, 31.5, 0);
   finishGate.add(star);
@@ -1143,7 +1193,9 @@ export function buildIceDrift(scene, renderer) {
   let sprayT = 0;
   let sprayCursor = 0;
 
-  function reset() {
+  function reset(seed) {
+    currentSeed = seed == null ? randomIceSeed() : (seed >>> 0);
+    layoutField(currentSeed);
     crackGroup.position.z = ICE_DRIFT.startGap;
     train.position.set(0, 0, 0);
     train.rotation.set(0, 0, 0);
@@ -1209,7 +1261,11 @@ export function buildIceDrift(scene, renderer) {
     sprayGeo.attributes.position.needsUpdate = true;
   }
 
-  return { root, train, holes, gates, crack: crackGroup, finishGate, reset, tick };
+  return {
+    root, train, crack: crackGroup, finishGate, reset, tick,
+    get holes() { return holes; },
+    get seed() { return currentSeed; },
+  };
 }
 
 // ---------------------------------------------------------------------------
