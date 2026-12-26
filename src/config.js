@@ -284,6 +284,38 @@ export const ENEMIES = {
   },
 };
 
+// Dogfight movement and gunnery behavior for air threats. These control how
+// fighters and drones fly and aim only. Damage, hit points, spawn counts,
+// projectile speed and fire rates stay in ENEMIES above.
+export const DOGFIGHT = {
+  fighter: {
+    yawRate: 0.95,           // rad/s, slower than the sleigh's max yaw
+    pitchRate: 0.72,
+    bankRate: 3.4,
+    turnLead: 0.55,          // share of the intercept lead used for steering
+    breakRange: 0.9,         // break off at this share of fireRange[0]
+    extendTime: [1.4, 2.2],  // seconds flown out before turning back in
+    extendSide: 0.6,         // sideways share of the break heading
+    gunCone: 8 * Math.PI / 180,
+    fireRetry: 0.25,
+    lead: 0.88,              // share of target velocity the guns lead
+    aimError: 0.012,         // rad, fixed per-burst gun bias
+  },
+  drone: {
+    gimbalYawRate: 1.0,      // rad/s camera slew, slower than the sleigh can turn
+    gimbalPitchRate: 0.75,
+    bankRate: 3.8,
+    gunCone: 10 * Math.PI / 180,
+    fireRetry: 0.2,
+    steerRate: 1.5,          // velocity easing, so drones drift instead of snapping
+    hoverSpeed: 0.35,        // share of speed used while firing a burst
+    standoff: 0.9,           // minimum share of orbitR kept from the sleigh
+    climbShare: 0.75,
+    lead: 0.82,
+    aimError: 0.022,
+  },
+};
+
 export const SCORING = {
   win: 1000,
   present: 200,

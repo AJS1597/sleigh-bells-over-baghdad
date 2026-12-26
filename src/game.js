@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   CITIES, CITY_ORDER, FLIGHT, WEAPONS, REINDEER, TOTAL_SPEED_WEIGHT, TOTAL_STEER_WEIGHT,
-  ENEMIES, SCORING, RADIO, SETTINGS_DEFAULTS,
+  ENEMIES, DOGFIGHT, SCORING, RADIO, SETTINGS_DEFAULTS,
 } from './config.js';
 import { UI } from './ui.js';
 import { AudioEngine } from './audio.js';
@@ -2498,6 +2498,16 @@ export class Game {
       enemy.burstTimer = isFighter ? rand(1.4, 2.6) : rand(1.0, 2.0);
       enemy.group.rotation.order = 'YXZ';
       enemy.group.rotation.y = Math.atan2(-(this.player.pos.x - x), -(this.player.pos.z - z));
+      if (isFighter) {
+        enemy.aiState = 'attack';
+        enemy.aiTimer = 0;
+        enemy.breakSide = enemy.orbitDir;
+        enemy.breakDist = s.fireRange[0] * DOGFIGHT.fighter.breakRange;
+      } else {
+        enemy.aimYaw = enemy.group.rotation.y;
+        enemy.aimPitch = 0;
+        enemy.aiTarget = null;
+      }
       enemy.rotors = model.rotors || null;
       if (wave) this.spawnBurst(model.group.position.clone(), [0xffd166, 0xffffff, 0xffa24a], 10, { speed: 10, size: 1.0, life: 0.7, gravity: 2 });
     }
@@ -2589,78 +2599,199 @@ export class Game {
     return { kind: 'reindeer', id: ids[(Math.random() * ids.length) | 0] };
   }
 
+  enemyGunAngle(e, target, speed, lead) {
+    const tp = this._tmp.v1;
+    if (!this.getTargetPoint(target, tp)) return Infinity;
+    const tv = this.playerVelocity(this._tmp.v2);
+    const origin = this.getEmitWorld(e);
+    const dist = origin.distanceTo(tp);
+    tp.addScaledVector(tv, (dist / speed) * lead);
+    const dx = tp.x - origin.x, dy = tp.y - origin.y, dz = tp.z - origin.z;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    const rot = e.group.rotation;
+    const fx = -Math.sin(rot.y) * Math.cos(rot.x);
+    const fy = Math.sin(rot.x);
+    const fz = -Math.cos(rot.y) * Math.cos(rot.x);
+    return Math.acos(clamp((fx * dx + fy * dy + fz * dz) / len, -1, 1));
+  }
+
+  droneGunAngle(e, target, speed, lead) {
+    const tp = this._tmp.v1;
+    if (!this.getTargetPoint(target, tp)) return Infinity;
+    const tv = this.playerVelocity(this._tmp.v2);
+    const g = e.group.position;
+    const dx0 = tp.x - g.x, dy0 = tp.y - g.y, dz0 = tp.z - g.z;
+    const dist = Math.hypot(dx0, dy0, dz0) || 1;
+    const lt = (dist / speed) * lead;
+    const ax = tp.x + tv.x * lt - g.x;
+    const ay = tp.y + tv.y * lt - g.y;
+    const az = tp.z + tv.z * lt - g.z;
+    const al = Math.hypot(ax, ay, az) || 1;
+    const fx = -Math.sin(e.aimYaw) * Math.cos(e.aimPitch);
+    const fy = Math.sin(e.aimPitch);
+    const fz = -Math.cos(e.aimYaw) * Math.cos(e.aimPitch);
+    return Math.acos(clamp((fx * ax + fy * ay + fz * az) / al, -1, 1));
+  }
+
   updateFighterAI(e, dt) {
     const s = ENEMIES.fighter;
+    const cfg = DOGFIGHT.fighter;
     const p = this.player;
     const g = e.group.position;
-    e.orbitAngle += e.orbitDir * e.orbitSpeed * dt;
-    const desiredX = p.pos.x + Math.cos(e.orbitAngle) * e.orbitR;
-    const desiredZ = p.pos.z + Math.sin(e.orbitAngle) * e.orbitR;
-    const desiredY = clamp(p.pos.y + e.orbitY + Math.sin(this.time * 0.6 + e.phase) * 5, 35, 330);
-    const dx = desiredX - g.x, dy = desiredY - g.y, dz = desiredZ - g.z;
-    const len = Math.hypot(dx, dy, dz) || 1;
+    const rot = e.group.rotation;
     const distP = g.distanceTo(p.pos);
     const spd = s.speed * (distP > 520 ? 1.45 : distP < 100 ? 1.2 : 1.0);
-    const nx = dx / len, ny = dy / len, nz = dz / len;
-    e.vel.set(nx * spd, ny * spd * 0.75, nz * spd);
+
+    if (e.aiState === 'extend') {
+      e.aiTimer -= dt;
+      if (e.aiTimer <= 0) e.aiState = 'attack';
+    }
+
+    const fx = -Math.sin(rot.y) * Math.cos(rot.x);
+    const fy = Math.sin(rot.x);
+    const fz = -Math.cos(rot.y) * Math.cos(rot.x);
+    const targetY = clamp(p.pos.y + e.orbitY, 55, 370);
+    let dx, dy, dz;
+    if (e.aiState === 'extend') {
+      // Fly out of the pass with a gentle break away from the sleigh.
+      const rx = Math.cos(rot.y), rz = -Math.sin(rot.y);
+      dx = fx + rx * e.breakSide * cfg.extendSide;
+      dy = fy + clamp((targetY - g.y) / 140, -0.3, 0.45);
+      dz = fz + rz * e.breakSide * cfg.extendSide;
+    } else {
+      // Lead pursuit: aim where the sleigh is going and set up a firing pass.
+      const leadT = clamp(distP / s.speed, 0.15, 2.5) * cfg.turnLead;
+      const pvx = -Math.sin(p.yaw) * p.speed;
+      const pvz = -Math.cos(p.yaw) * p.speed;
+      dx = p.pos.x + pvx * leadT - g.x;
+      dy = targetY - g.y + Math.sin(this.time * 0.6 + e.phase) * 4;
+      dz = p.pos.z + pvz * leadT - g.z;
+    }
+    const dl = Math.hypot(dx, dy, dz) || 1;
+    const yawTarget = Math.atan2(-dx, -dz);
+    let pitchTarget = clamp(Math.asin(clamp(dy / dl, -1, 1)), -0.6, 0.6);
+    if (g.y < 55) pitchTarget = Math.max(pitchTarget, 0.2);
+    rot.y = approachAngle(rot.y, yawTarget, cfg.yawRate * dt);
+    rot.x = approachAngle(rot.x, pitchTarget, cfg.pitchRate * dt);
+    rot.z = damp(rot.z, clamp(wrapAngle(yawTarget - rot.y) * 1.15, -0.7, 0.7), cfg.bankRate, dt);
+
+    // The jet flies where its nose points, so every turn is a wide, visible arc.
+    const nfx = -Math.sin(rot.y) * Math.cos(rot.x);
+    const nfy = Math.sin(rot.x);
+    const nfz = -Math.cos(rot.y) * Math.cos(rot.x);
+    e.vel.set(nfx * spd, nfy * spd, nfz * spd);
     g.addScaledVector(e.vel, dt);
-    const yawTarget = Math.atan2(-nx, -nz);
-    const prevYaw = e.group.rotation.y;
-    e.group.rotation.y = approachAngle(prevYaw, yawTarget, 1.9 * dt);
-    let turnDiff = yawTarget - prevYaw;
-    while (turnDiff > Math.PI) turnDiff -= Math.PI * 2;
-    while (turnDiff < -Math.PI) turnDiff += Math.PI * 2;
-    e.group.rotation.z = clamp(turnDiff * 0.7, -0.65, 0.65);
-    e.group.rotation.x = clamp(-ny * 0.5, -0.4, 0.4);
+    if (g.y < 38) g.y = 38;
+    if (g.y > 400) { g.y = 400; rot.x = Math.min(rot.x, 0); }
+
+    const distNow = g.distanceTo(p.pos);
+    if (e.aiState === 'attack' && distNow <= e.breakDist) {
+      e.aiState = 'extend';
+      e.aiTimer = rand(cfg.extendTime[0], cfg.extendTime[1]);
+      e.breakSide = Math.random() < 0.5 ? 1 : -1;
+    }
 
     e.burstTimer -= dt;
     if (e.burstLeft > 0) {
       this.updateEnemyBurst(e, dt);
     } else if (e.burstTimer <= 0) {
-      if (distP >= s.fireRange[0] && distP <= s.fireRange[1]) {
-        e.burstTimer = rand(s.burstEvery[0], s.burstEvery[1]);
-        this.startEnemyBurst(e, {
-          count: s.burstSize, gap: s.burstGap, target: this.chooseBurstTarget(0.55),
-          speed: s.bulletSpeed, spread: s.bulletSpread, dmgSleigh: s.dmgSleigh, dmgReindeer: s.dmgReindeer,
-          sound: 0.022, tracerLen: 10, kind: 'bullet', hitR: 3.2,
-        });
-      } else {
-        e.burstTimer = 0.35;
+      let fired = false;
+      if (e.aiState === 'attack' && distNow >= s.fireRange[0] && distNow <= s.fireRange[1]) {
+        const target = this.chooseBurstTarget(0.55);
+        if (this.enemyGunAngle(e, target, s.bulletSpeed, cfg.lead) <= cfg.gunCone) {
+          e.burstTimer = rand(s.burstEvery[0], s.burstEvery[1]);
+          this.startEnemyBurst(e, {
+            count: s.burstSize, gap: s.burstGap, target,
+            speed: s.bulletSpeed, spread: s.bulletSpread, dmgSleigh: s.dmgSleigh, dmgReindeer: s.dmgReindeer,
+            sound: 0.022, tracerLen: 10, kind: 'bullet', hitR: 3.2,
+            lead: cfg.lead, aimError: cfg.aimError,
+          });
+          fired = true;
+        }
       }
+      if (!fired) e.burstTimer = cfg.fireRetry;
     }
   }
 
   updateDroneAI(e, dt) {
     const s = ENEMIES.drone;
+    const cfg = DOGFIGHT.drone;
     const p = this.player;
     const g = e.group.position;
+    const rot = e.group.rotation;
+    const distP = g.distanceTo(p.pos);
+
+    // The camera gimbal slews toward one target and has to settle before firing.
+    if (e.burstLeft <= 0) {
+      if (e.aiTarget && !this.getTargetPoint(e.aiTarget, this._tmp.v1)) e.aiTarget = null;
+      if (!e.aiTarget && distP <= s.fireRange[1] * 1.25) e.aiTarget = this.chooseBurstTarget(0.6);
+    }
+    const trackTarget = e.aiTarget || { kind: 'sleigh' };
+    const tp = this._tmp.v1;
+    if (this.getTargetPoint(trackTarget, tp)) {
+      const tv = this.playerVelocity(this._tmp.v2);
+      const dx0 = tp.x - g.x, dy0 = tp.y - g.y, dz0 = tp.z - g.z;
+      const d0 = Math.hypot(dx0, dy0, dz0) || 1;
+      const lt = (d0 / s.bulletSpeed) * cfg.lead;
+      const ax = tp.x + tv.x * lt - g.x;
+      const ay = tp.y + tv.y * lt - g.y;
+      const az = tp.z + tv.z * lt - g.z;
+      const desiredYaw = Math.atan2(-ax, -az);
+      const desiredPitch = clamp(Math.atan2(ay, Math.hypot(ax, az)), -0.65, 0.65);
+      e.aimYaw = approachAngle(e.aimYaw, desiredYaw, cfg.gimbalYawRate * dt);
+      e.aimPitch = approachAngle(e.aimPitch, desiredPitch, cfg.gimbalPitchRate * dt);
+    }
+    rot.y = e.aimYaw;
+    rot.x = 0;
+
+    // Lazy quadcopter drift around the sleigh, held out by a standoff bubble.
     e.orbitAngle += e.orbitDir * (s.speed / e.orbitR) * dt;
     const desiredX = p.pos.x + Math.cos(e.orbitAngle) * e.orbitR;
     const desiredZ = p.pos.z + Math.sin(e.orbitAngle) * e.orbitR;
-    const desiredY = clamp(p.pos.y + e.orbitY + Math.sin(this.time * 1.1 + e.phase) * 3, 25, 360);
-    const dx = desiredX - g.x, dy = desiredY - g.y, dz = desiredZ - g.z;
-    const len = Math.hypot(dx, dy, dz) || 1;
-    const distP = g.distanceTo(p.pos);
-    const spd = s.speed * (distP > e.orbitR * 1.6 ? 1.7 : 1.0);
-    e.vel.set((dx / len) * spd, (dy / len) * spd, (dz / len) * spd);
+    const desiredY = clamp(p.pos.y + e.orbitY + Math.sin(this.time * 1.1 + e.phase) * 3, 35, 360);
+    let dx = desiredX - g.x, dy = desiredY - g.y, dz = desiredZ - g.z;
+    let len = Math.hypot(dx, dy, dz) || 1;
+    dx /= len; dy /= len; dz /= len;
+    const minStandoff = Math.max(60, e.orbitR * cfg.standoff);
+    if (distP < minStandoff) {
+      const toPX = p.pos.x - g.x, toPZ = p.pos.z - g.z;
+      const hd = Math.hypot(toPX, toPZ) || 1;
+      const push = (1 - distP / minStandoff) * 2.1;
+      dx -= (toPX / hd) * push;
+      dz -= (toPZ / hd) * push;
+      len = Math.hypot(dx, dy, dz) || 1;
+      dx /= len; dy /= len; dz /= len;
+    }
+    const spd = s.speed * ((distP > e.orbitR * 1.6 || distP < minStandoff) ? 1.7 : 1.0);
+    const moveScale = e.burstLeft > 0 ? cfg.hoverSpeed : 1.0;
+    const k = 1 - Math.exp(-cfg.steerRate * dt);
+    e.vel.x += (dx * spd * moveScale - e.vel.x) * k;
+    e.vel.y += (dy * spd * cfg.climbShare * moveScale - e.vel.y) * k;
+    e.vel.z += (dz * spd * moveScale - e.vel.z) * k;
     g.addScaledVector(e.vel, dt);
-    const yawTarget = Math.abs(e.vel.x) + Math.abs(e.vel.z) > 0.05 ? Math.atan2(-e.vel.x, -e.vel.z) : Math.atan2(-(p.pos.x - g.x), -(p.pos.z - g.z));
-    e.group.rotation.y = approachAngle(e.group.rotation.y, yawTarget, 3.0 * dt);
     if (e.rotors) for (const r of e.rotors) r.rotation.y += dt * 34;
 
+    // Bank a little into sideways drift.
+    const rightX = Math.cos(e.aimYaw), rightZ = -Math.sin(e.aimYaw);
+    const side = e.vel.x * rightX + e.vel.z * rightZ;
+    rot.z = damp(rot.z, clamp(-side * 0.028, -0.35, 0.35), cfg.bankRate, dt);
+
+    const distNow = g.distanceTo(p.pos);
     e.burstTimer -= dt;
     if (e.burstLeft > 0) {
       this.updateEnemyBurst(e, dt);
+      if (e.burstLeft <= 0) e.aiTarget = null;
     } else if (e.burstTimer <= 0) {
-      if (distP <= s.fireRange[1]) {
+      if (e.aiTarget && distNow <= s.fireRange[1] && this.droneGunAngle(e, e.aiTarget, s.bulletSpeed, cfg.lead) <= cfg.gunCone) {
         e.burstTimer = rand(s.burstEvery[0], s.burstEvery[1]);
         this.startEnemyBurst(e, {
-          count: s.burstSize, gap: s.burstGap, target: this.chooseBurstTarget(0.6),
+          count: s.burstSize, gap: s.burstGap, target: e.aiTarget,
           speed: s.bulletSpeed, spread: s.bulletSpread, dmgSleigh: s.dmgSleigh, dmgReindeer: s.dmgReindeer,
           sound: 0.015, tracerLen: 6, kind: 'bullet', hitR: 3.0,
+          lead: cfg.lead, aimError: cfg.aimError,
         });
       } else {
-        e.burstTimer = 0.3;
+        e.burstTimer = cfg.fireRetry;
       }
     }
   }
@@ -2872,7 +3003,22 @@ export class Game {
     const origin = this.getEmitWorld(e);
     const dist = origin.distanceTo(tp);
     const leadT = dist / opts.speed;
-    const aim = this._tmp.v3.copy(tp).addScaledVector(tv, leadT * 0.9);
+    const aim = this._tmp.v3.copy(tp).addScaledVector(tv, leadT * (opts.lead === undefined ? 0.9 : opts.lead));
+    if (opts.aimError) {
+      if (!opts.aimBias) {
+        opts.aimBias = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1));
+        if (opts.aimBias.lengthSq() < 1e-6) opts.aimBias.set(0, 1, 0);
+        opts.aimBias.normalize();
+      }
+      const dir = this._tmp.v4.copy(aim).sub(origin);
+      if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
+      dir.normalize();
+      const bias = opts.aimBias.clone().addScaledVector(dir, -opts.aimBias.dot(dir));
+      if (bias.lengthSq() < 1e-6) bias.crossVectors(UP, dir);
+      if (bias.lengthSq() < 1e-6) bias.set(0, 1, 0);
+      bias.normalize();
+      aim.addScaledVector(bias, dist * opts.aimError);
+    }
     this.addSpread(aim, origin, dist * opts.spread);
     const dir = aim.sub(origin).normalize();
     const kind = opts.kind || 'bullet';
