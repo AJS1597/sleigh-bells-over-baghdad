@@ -98,7 +98,7 @@ Visual target for now: bright, uplifting, stylized low-poly placeholder art that
 - Camera and countdown: the camera cuts from a front view to a side view of the train, then rises and pulls in to the chase view behind the train while the train keeps barreling down the track. A 3, 2, 1, Go countdown plays. The track ends at the bottom of the hill at the lake's edge, and the ice drift gameplay begins at once with the train already moving.
 - No retry or win screen. Dying, or finishing slowly, opens the next city's brief with the normal start of 4 present rockets. A normal finish adds 2 rockets for the next city. A really fast finish adds 4 before Fallujah and 6 before Tel Aviv. The rocket bonus is the only effect on normal flight.
 - Premise: the train carries wrapped gifts and elves to the North Pole to resupply Santa while he spreads Christmas cheer.
-- Play: the train starts fast and crosses a wide frozen lake toward the North Pole. Every run generates a fresh random field of well-spaced open-water holes across the lake, with open lanes between them and no fixed lane gates. The first run before Fallujah has fewer holes than the second before Tel Aviv. A and D or left and right arrows steer. Space or Shift holds the handbrake; with the handbrake the train turns harder and slides without losing much speed, letting the player drift around open water.
+- Play: the train starts fast and crosses a wide frozen lake toward the North Pole. Every run generates a fresh random field of well-spaced open-water holes across the lake, with open lanes between them and no fixed lane gates. The first run before Fallujah has fewer holes than the second before Tel Aviv. A and D or left and right arrows steer. Space or Shift holds the handbrake; with the handbrake the train turns harder and slides without losing much speed, letting the player drift around open water. On touch devices the keyboard hint is hidden and the run uses a round steering wheel (turned around its hub like a real wheel, up to 150 degrees each way, self-centering on release) at the lower left and a pull-down handbrake lever at the lower right.
 - Handling: weighty, GTA-style vehicle feel. Yaw builds and releases instead of snapping, the body rolls into turns and pitches under braking and throttle, and the chase camera lags on a spring, widens its field of view with speed, and tilts with the body. The ice is slick: low grip and low rolling drag make the train slide through turns and slides take time to settle. A slight drift assist pulls the heading toward the far shore and settles slides when the handbrake is off, so small mistakes do not snowball for weaker players.
 - Setting: a snowy, foggy mountain track with a railway and a thick pine forest leads down to the lake. The lake banks bulge outward in big rounded, squished elliptical bays on both sides of the straight play lane, and a few pine-topped snow islands sit in the wide bays, so the lake reads much wider than the lane the train can drive. A low plowed snow ridge marks the straight edge of the cleared lane. Both banks of the lake are lined with billowing snow drifts and a dense, rolling snow-capped pine forest that frames the far end. The finish opens onto an expansive North Pole clearing with a grand workshop and clock tower, elf cottages along a candy-cane road, a toy factory, a candy tower, and a giant lit Christmas tree behind the village.
 - Hazards: dark open-water holes across the ice. Any part of the train touching open water fails the run. A jagged broken-ice front chases from behind. If the train slows below 30 mph (13.4 m/s), stops, or moves backward, the crack closes the gap and fails the run.
@@ -135,6 +135,7 @@ Visual target for now: bright, uplifting, stylized low-poly placeholder art that
 - Left virtual stick: bank and pitch.
 - Auto throttle with small plus and minus buttons.
 - Right-side buttons: "Fire", "Rocket", "Flare dust", "View", "Pause".
+- Train run: the keyboard hint is hidden on touch devices. A round steering wheel sits at the lower left and is turned around its hub like a real wheel (up to 150 degrees each way). Letting go centers the wheel and steers straight. A handbrake lever sits at the lower right; pull its knob down toward you past half travel to hold the handbrake, and let go to release it and let the lever spring back.
 - Touch layout is functional first. It is not polished or performance-tuned. A note in the spec, not the UI, records this limitation.
 
 ## 5. Flight model and views
@@ -424,7 +425,7 @@ Blaster damage is 25. Rocket damage is 125. "Hits" means direct blaster hits unl
 - Layout: white low-rise blocks with rounded balconies, a palm-lined seaside promenade, a beach edge, modern towers, a central boulevard, and a highway underpass at the city's far edge. Israeli flag banners mark civic buildings and the Iron Dome sites.
 - Landmarks: seafront promenade with lit palms, clusters of white rounded buildings, a tall glass tower, a central boulevard, a plaza with a large Israeli flag, and the Iron Dome battery sites on raised pads.
 - 10 houses in the main city and 6 in the final district. Their rings are spread from the seafront to the central blocks and beyond the tunnel.
-- Iron Dome: three batteries at fixed sites around the city, each with a red beacon and a giant translucent dome shimmer that arches over the city while any battery is live. The shimmers are visual only; the player can fly through them. Interceptors do the real work. In addition, a literal iron dome encloses the second island (the final district): a solid riveted iron shell that hides the island while any battery is live. When all three batteries are down, the shell folds away into an open iron cage over the island. The cage is visual only. The tunnel is still the only way to reach the second island.
+- Iron Dome: three batteries at fixed sites around the city, each with a red beacon and a giant translucent dome shimmer that arches over the city while any battery is live. The shimmers are visual only; the player can fly through them. Interceptors do the real work. In addition, a literal iron dome encloses the second island (the final district): a solid riveted iron shell that hides the island while any battery is live. When all three batteries are down, the shell explodes in a cutscene and opens into an iron cage over the island. The cage is visual only. The tunnel is still the only way to reach the second island.
 - While the dome is live, a green world marker appears only after all three batteries transform. The entrance is a gated service tunnel portal at the far highway edge, marked by a large green chevron and a lit archway. Until then it is closed and dark.
 - Tunnel and final district are described below.
 - Victory: when the city is won, control smoothly shifts to a five-second victory flight. Snow falls over Tel Aviv, the three snow globes glow, reindeer transformed from jets peel in alongside the sleigh, bells ring, and a soft firework or aurora bloom fills the sky. HUD hides. Then the result screen opens.
@@ -433,7 +434,8 @@ Blaster damage is 25. Rocket damage is 125. "Hits" means direct blaster hits unl
 
 - Three batteries, all present from the start. Each fires homing interceptors from live pods while its dome shimmer is up.
 - Each transformed battery plays a burst of snow and bells and becomes a giant snow globe at its site. Its dome shimmer collapses into snowfall.
-- When all three batteries are transformed, the city dome shatters into an aurora of snow, the iron dome over the second island turns into an open iron cage, no new interceptors launch, and the tunnel gate opens. Interceptors already in flight stay dangerous until they expire, are shot, decoyed, or hit.
+- When all three batteries are transformed, the city dome shatters into an aurora of snow, no new interceptors launch, and the tunnel gate opens.
+- In normal play, all action pauses for the cutscene that turns the iron dome over the second island from its solid shell into its open iron cage. The camera orbits the dome and shows the shell rattle and glow as bright seams spread over it. A burst then throws off curved shell plates with confetti and a shock bubble while the open cage is revealed glowing hot and cools to dark iron. The elf calls on the radio with subtitles: "You've done it Santa, the Iron Dome is down! Push through the tunnel from Palestine to Israel and finish the night!" When the call ends, the HUD returns and gameplay resumes where it stopped with the tunnel gate open. The secret route and debug hooks skip the cutscene. Interceptors already in flight stay dangerous until they expire, are shot, decoyed, or hit.
 - The tunnel is flyable in both directions. This prevents a softlock if any main-city house is still undelivered when the player enters.
 - The final district holds 6 houses. Wave 3 enters when Santa first exits the tunnel. The city win check includes those 6 houses; Wave 3 is optional.
 - No new enemies spawn inside the tunnel.
@@ -556,7 +558,7 @@ Callout priority and examples (final wording can be tuned during playtesting):
 | High | First hostile homing missile launches in a city | "Missile! Ctrl for flare dust." |
 | High | Rudolph is lost | "Rudolph is lost. The nose light is out, and the sleigh will be slower and harder to turn." |
 | High | A non-Rudolph reindeer is lost for the first time in the city | "[Name] is lost. The sleigh is pulling less." |
-| High | All three Iron Dome batteries are down | "All three batteries are down. The tunnel is open." |
+| High | All three Iron Dome batteries are down (cutscene) | "You've done it Santa, the Iron Dome is down! Push through the tunnel from Palestine to Israel and finish the night!" |
 | Medium | First missile decoyed by dust in the campaign | "That is how you waste a missile." |
 | Medium | First Iron Dome interceptor launches | "Interceptor away. Dust it or shoot it." |
 | Medium | First battery transforms | "One battery down. Two snow globes to go." |
@@ -714,6 +716,7 @@ Touch HUD (coarse-pointer devices only):
 
 - Reuses the same groups, shifted up to clear the virtual stick and right-side buttons. The reindeer roster may collapse to compact bars without names; full names show in the radio lines when lost.
 - Buttons: "Fire", "Rocket", "Flare dust", "View", "Pause". These are touch controls, not menu buttons, so they do not count as the one filled primary menu button.
+- Train run: the keyboard hint is hidden and the ice HUD shows a round steering wheel at the lower left and a pull-down handbrake lever at the lower right. The progress bar and speed stay visible.
 - Hidden entirely on desktop.
 
 ### Screen designs
@@ -912,7 +915,7 @@ A build is complete when all of the following are true in a desktop browser:
 **Iron Dome and tunnel**
 
 - Tel Aviv has three Iron Dome batteries, each firing homing interceptors from live pods. Interceptors home, can be decoyed by dust, can be shot down for a star-and-snow effect, and deal the listed damage on hit. Global cap is 3 in flight.
-- Transforming all three batteries stops new interceptors, ends the shimmer with an aurora/snowfall, turns the solid iron dome over the second island into an open iron cage, and opens the tunnel gate. Interceptors already flying remain active until spent. The tunnel is still the only route to the second island.
+- Transforming all three batteries stops new interceptors, ends the shimmer with an aurora/snowfall, and opens the tunnel gate. In normal play the action pauses for the iron dome cutscene: the shell glows, bursts into flying plates, and leaves the open iron cage, then the elf calls on the radio with "You've done it Santa, the Iron Dome is down! Push through the tunnel from Palestine to Israel and finish the night!" Gameplay resumes with the HUD back. Interceptors already flying remain active until spent. The tunnel is still the only route to the second island.
 - The tunnel is flyable both ways, has a wide entry, gentle bends, and a tight exit doorway. Any contact fails the city with "Crashed in the tunnel."
 - Exiting the tunnel into the final district spawns Wave 3. The final district holds 6 houses. All 16 houses are required for the win; threats and Wave 3 are optional.
 - Winning Tel Aviv starts the five-second victory flight with snow, glowing snow globes, flying reindeer, bells, and no HUD, then opens the result screen.
@@ -920,6 +923,7 @@ A build is complete when all of the following are true in a desktop browser:
 **Train run**
 
 - After winning Baghdad or Fallujah, Continue plays Santa's fly-off, the foggy mountain track cutscene with the elf radio call, the 3, 2, 1, Go countdown, and then the ice drift run. Winning Tel Aviv does not play it. The standard B, A Konami code keeps its unlock and secret Tel Aviv behavior, and the swapped A, B code starts the train run directly from the title.
+- On touch devices the keyboard hint is hidden in the train run. A round steering wheel at the lower left steers when turned around its hub and centers when released. A handbrake lever at the lower right engages while its knob is pulled down toward the player and springs back on release.
 - The first run before Fallujah has fewer ice holes than the second before Tel Aviv.
 - There is no intro, fail, or win screen for the run. Dying or finishing slowly gives the normal 4 present rockets in the next city; a normal finish adds 2; a fast finish adds 4 before Fallujah and 6 before Tel Aviv.
 - A and D or the arrow keys steer; Space or Shift holds the handbrake and produces a visible drift. The train cannot leave the ice channel.

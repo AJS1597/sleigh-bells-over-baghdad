@@ -440,6 +440,7 @@ export const RADIO = {
   telAvivWin: 'Tel Aviv is clear. Take a lap.',
   northPole: 'Launching from the North Pole. Mind the elves.',
   tunnelOpen: 'All three batteries are down. The tunnel is open.',
+  ironDomeDown: "You've done it Santa, the Iron Dome is down! Push through the tunnel from Palestine to Israel and finish the night!",
 };
 
 // Diegetic radar on the sleigh dash. The sweep rotates clockwise; present
@@ -507,6 +508,16 @@ export const ICE_DRIFT = {
 export const TRAIN_RADIO = {
   fallujah: 'Santa is on his way back to the North Pole to restock on Christmas Cheer Raytheon homing missiles. The faster you get back, the more missiles he will have to spread the true meaning of Christmas. Go!',
   telAviv: 'Santa just finished up in Fallujah, and he is preparing for what may be his hardest mission yet. Be quick. He will need it.',
+};
+
+// Iron Dome explosion cutscene in Tel Aviv when the third battery is transformed.
+// The action pauses for the cutscene, then gameplay resumes at once.
+export const DOME_CINE = {
+  chargeTime: 1.15,   // shell rattles and its seams glow before the burst
+  blastSettle: 3.2,   // shards, shock bubble, and cage cooling after the burst
+  radioAt: 1.85,      // elf radio call starts just after the burst
+  radioHold: 1.2,     // seconds the finished subtitle stays before fading
+  minLength: 5.6,
 };
 
 export const SETTINGS_DEFAULTS = { volume: 70, sensitivity: 1.0, invertY: false };

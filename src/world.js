@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { REINDEER, ICE_DRIFT } from './config.js';
+import { REINDEER, ICE_DRIFT, DOME_CINE } from './config.js';
 import {
   lambert, basic, addBox, addSphere, addCylinder, cylinderBetween, createPlayerRig,
   addFlagPole, glowSprite, createSnowGlobe, flagMaterial, flagTexture, createHouseModel,
@@ -2909,10 +2909,210 @@ export function buildCity(scene, renderer, cityId) {
     }
     group.add(cage);
 
+    // Glowing seams that spread over the shell just before it bursts.
+    const seamMat = new THREE.MeshBasicMaterial({
+      color: 0xffd27a, wireframe: true, transparent: true, opacity: 0,
+      depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    });
+    const seamGeo = new THREE.SphereGeometry(1.004, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+    seamGeo.scale(R, H, R);
+    const seams = new THREE.Mesh(seamGeo, seamMat);
+    seams.position.y = 0.2;
+    seams.visible = false;
+    seams.renderOrder = 5;
+    group.add(seams);
+
+    // Expanding shock bubble for the burst.
+    const shockMat = new THREE.MeshBasicMaterial({
+      color: 0xffc46a, transparent: true, opacity: 0, depthWrite: false,
+      blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
+    });
+    const shockGeo = new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2);
+    shockGeo.scale(R, H, R);
+    const shock = new THREE.Mesh(shockGeo, shockMat);
+    shock.position.y = 0.2;
+    shock.visible = false;
+    shock.renderOrder = 6;
+    group.add(shock);
+
+    // Warm light thrown out by the burst.
+    const blastLight = new THREE.PointLight(0xffb060, 0, 2400, 1.4);
+    blastLight.position.set(0, H * 0.55, 0);
+    group.add(blastLight);
+
+    // Curved shell plates that blow off the dome when it bursts.
+    const fragMat = new THREE.MeshStandardMaterial({
+      map: plateTex, color: 0xd6dde6, metalness: 0.72, roughness: 0.46,
+      emissive: 0xff8a3c, emissiveIntensity: 0.5, side: THREE.DoubleSide, transparent: true, opacity: 0,
+    });
+    const fragRng = mulberry32(layout.seed + 911);
+    const fragments = [];
+    for (let i = 0; i < 30; i++) {
+      const phi = (i / 30) * Math.PI * 2 + fragRng() * 0.3;
+      const el = 0.16 + fragRng() * 1.18;
+      const halfPhi = 0.11 + fragRng() * 0.09;
+      const halfEl = 0.10 + fragRng() * 0.07;
+      const theta = Math.max(0.04, el - halfEl);
+      const thetaLen = Math.min(Math.PI / 2 - theta, halfEl * 2);
+      const geo = new THREE.SphereGeometry(1.008, 2, 2, phi - halfPhi, halfPhi * 2, theta, thetaLen);
+      geo.scale(R, H, R);
+      geo.computeBoundingBox();
+      const home = geo.boundingBox.getCenter(new THREE.Vector3());
+      geo.translate(-home.x, -home.y, -home.z);
+      const mesh = new THREE.Mesh(geo, fragMat);
+      home.y += 0.2;
+      mesh.position.copy(home);
+      mesh.visible = false;
+      mesh.renderOrder = 4;
+      group.add(mesh);
+      const dir = new THREE.Vector3(home.x / (R * R), (home.y - 0.2) / (H * H), home.z / (R * R)).normalize();
+      const axis = new THREE.Vector3(fragRng() - 0.5, fragRng() - 0.5, fragRng() - 0.5).normalize();
+      fragments.push({
+        mesh, home, dir, axis,
+        speed: 34 + fragRng() * 46,
+        lift: 8 + fragRng() * 28,
+        spin: 1.6 + fragRng() * 4.4,
+        delay: fragRng() * 0.12,
+      });
+    }
+
+    const baseCageEmissive = new THREE.Color(0x0e141c);
+    const hotCageEmissive = new THREE.Color(0xffb04a);
+    const baseShellColor = new THREE.Color(0xd6dde6);
+    const hotShellColor = new THREE.Color(0xfff0c8);
+
     ironDome = {
-      group, shell, shellMat, cage, cageMat,
-      current: 0, target: 0, radius: R, height: H,
-      open() { ironDome.target = 1; },
+      group, shell, shellMat, cage, cageMat, seams, seamMat, shock, shockMat, fragments, fragMat, blastLight,
+      radius: R, height: H,
+      current: 0, target: 0,
+      exploding: false, exploded: false, blastT: 0,
+      open() { if (!ironDome.exploding) ironDome.target = 1; },
+      explode() {
+        if (ironDome.exploding || ironDome.exploded) return;
+        ironDome.exploding = true;
+        ironDome.exploded = true;
+        ironDome.blastT = 0;
+        ironDome.target = 1;
+      },
+      // One-shot blast animation: charge glow and rattle, shell burst with
+      // flying plates, then the open iron cage cools into its final state.
+      tick(dt) {
+        const id = ironDome;
+        if (!id.exploding) {
+          if (id.current !== id.target || id.current < 1) {
+            id.current += (id.target - id.current) * Math.min(1, dt * 1.5);
+            if (id.target === 1 && id.current > 0.995) id.current = 1;
+            const o = id.current;
+            id.shell.visible = o < 0.995;
+            id.shellMat.opacity = 1 - o;
+            id.cage.visible = o > 0.01;
+            id.cageMat.opacity = o;
+          }
+          return;
+        }
+        const charge = DOME_CINE.chargeTime;
+        const t = id.blastT;
+        id.blastT += dt;
+        if (t < charge) {
+          const k = clamp(t / charge, 0, 1);
+          const grow = k * k;
+          id.shell.visible = true;
+          id.shellMat.opacity = 1;
+          id.shellMat.color.copy(baseShellColor).lerp(hotShellColor, grow * 0.55);
+          id.shellMat.emissive.setHex(0xff7a2e);
+          id.shellMat.emissiveIntensity = grow * 1.6;
+          const jx = Math.sin(t * 47.0) * grow * 2.2;
+          const jz = Math.cos(t * 53.0) * grow * 2.2;
+          const jy = Math.abs(Math.sin(t * 31.0)) * grow * 1.2;
+          const pulse = 1 + grow * 0.02 + Math.sin(t * 24.0) * grow * 0.006;
+          id.shell.position.set(jx, 0.2 + jy, jz);
+          id.shell.scale.setScalar(pulse);
+          id.shell.rotation.z = Math.sin(t * 39.0) * grow * 0.006;
+          id.seams.visible = true;
+          id.seams.position.copy(id.shell.position);
+          id.seams.scale.setScalar(pulse * 1.003);
+          id.seams.rotation.z = id.shell.rotation.z;
+          id.seamMat.opacity = Math.pow(k, 2.2) * 0.95 + (k > 0.2 ? Math.abs(Math.sin(t * 29.0)) * 0.15 * k : 0);
+          id.cage.visible = false;
+          id.cageMat.opacity = 0;
+          id.shock.visible = false;
+          id.blastLight.intensity = grow * 9000;
+          return;
+        }
+        const b = t - charge;
+        // Shell flares, swells, and vanishes.
+        const e = clamp(b / 0.75, 0, 1);
+        id.shell.visible = e < 1;
+        id.shellMat.opacity = Math.pow(1 - e, 1.6);
+        id.shellMat.emissiveIntensity = 2.4 * (1 - e) + 0.4;
+        id.shell.scale.setScalar(1.02 + e * 0.16);
+        id.shell.position.set(
+          Math.sin(b * 71.0) * 3.5 * (1 - e),
+          0.2 + Math.abs(Math.sin(b * 59.0)) * 2.2 * (1 - e),
+          Math.cos(b * 67.0) * 3.5 * (1 - e)
+        );
+        // Seams blaze once and go out.
+        const se = clamp(b / 0.55, 0, 1);
+        id.seams.visible = se < 1;
+        id.seams.position.copy(id.shell.position);
+        id.seams.scale.setScalar(1.04 + se * 0.2);
+        id.seamMat.opacity = (1 - se) * 1.0;
+        // Shock bubble spreads out.
+        const sk = clamp(b / 1.25, 0, 1);
+        id.shock.visible = sk < 1;
+        id.shock.scale.setScalar(1 + sk * 0.6);
+        id.shockMat.opacity = Math.pow(1 - sk, 2) * 0.8;
+        // The cage comes into view hot, then cools.
+        const ck = clamp(b / 0.45, 0, 1);
+        const cool = clamp(b / 2.0, 0, 1);
+        id.cage.visible = ck > 0.01;
+        id.cageMat.opacity = ck;
+        id.cageMat.emissive.copy(hotCageEmissive).lerp(baseCageEmissive, cool);
+        id.cageMat.emissiveIntensity = lerp(2.6, 0.6, cool);
+        id.cage.scale.setScalar(1 + (1 - ck) * 0.045);
+        // Shell plates tumble outward and fade.
+        for (const f of fragments) {
+          const fb = b - f.delay;
+          const age = fb / 2.0;
+          if (fb <= 0 || age >= 1) { f.mesh.visible = false; continue; }
+          f.mesh.visible = true;
+          const out = f.speed * (1 - Math.exp(-fb * 1.6));
+          f.mesh.position.set(
+            f.home.x + f.dir.x * out,
+            f.home.y + f.dir.y * out + f.lift * fb - 16 * fb * fb,
+            f.home.z + f.dir.z * out
+          );
+          f.mesh.quaternion.setFromAxisAngle(f.axis, f.spin * fb);
+          f.mesh.scale.setScalar(Math.max(0.05, 1 - Math.pow(age, 3) * 0.85));
+        }
+        id.fragMat.opacity = clamp(1 - Math.max(0, (b - 1.15) / 0.85), 0, 1);
+        id.blastLight.intensity = Math.max(0, 18000 * Math.exp(-b * 2.6) + 2500 * Math.exp(-b * 0.5));
+        if (b >= DOME_CINE.blastSettle) {
+          // Final open cage state.
+          id.exploding = false;
+          id.current = 1;
+          id.target = 1;
+          id.shell.visible = false;
+          id.shellMat.opacity = 0;
+          id.shellMat.emissiveIntensity = 0;
+          id.shellMat.color.copy(baseShellColor);
+          id.shell.position.set(0, 0.2, 0);
+          id.shell.scale.setScalar(1);
+          id.shell.rotation.z = 0;
+          id.seams.visible = false;
+          id.seamMat.opacity = 0;
+          id.shock.visible = false;
+          id.shockMat.opacity = 0;
+          id.cage.visible = true;
+          id.cageMat.opacity = 1;
+          id.cageMat.emissive.copy(baseCageEmissive);
+          id.cageMat.emissiveIntensity = 0.6;
+          id.cage.scale.setScalar(1);
+          id.fragMat.opacity = 0;
+          for (const f of fragments) f.mesh.visible = false;
+          id.blastLight.intensity = 0;
+        }
+      },
     };
   }
 
@@ -3091,18 +3291,7 @@ export function buildCity(scene, renderer, cityId) {
         d.material.uniforms.uTime.value = t;
         d.material.uniforms.uOpacity.value = d.current;
       }
-      if (ironDome) {
-        const id = ironDome;
-        if (id.current !== id.target || id.current < 1) {
-          id.current += (id.target - id.current) * Math.min(1, dt * 1.5);
-          if (id.target === 1 && id.current > 0.995) id.current = 1;
-          const o = id.current;
-          id.shell.visible = o < 0.995;
-          id.shellMat.opacity = 1 - o;
-          id.cage.visible = o > 0.01;
-          id.cageMat.opacity = o;
-        }
-      }
+      if (ironDome) ironDome.tick(dt);
     },
   };
   return world;

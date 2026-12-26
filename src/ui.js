@@ -1,6 +1,8 @@
 import { REINDEER, TITLE, flagSvg, FLIGHT } from './config.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ICE_WHEEL_MAX = Math.PI * 5 / 6; // 150 degrees of wheel turn each way
+const ICE_BRAKE_TRAVEL = 46; // pixels the lever knob moves when pulled
 
 function rowHtml(action, label, cue = '›', extra = '') {
   return `<button type="button" class="row" data-action="${esc(action)}" ${extra}><span>${esc(label)}</span><span class="row-cue" aria-hidden="true">${cue}</span></button>`;
@@ -270,14 +272,14 @@ export class UI {
       </section>`);
   }
 
-  showCineRadio(text, voiceDuration = 0) {
+  showCineRadio(text, voiceDuration = 0, hold = 2.6) {
     const line = this.cineRadioEl;
     if (!line) return;
     this.cineRadio = null;
     line.textContent = '';
     line.classList.remove('hidden');
     const rate = Math.max(22, text.length / Math.max(0.45, voiceDuration || text.length / 34));
-    this.cineRadio = { text, t: 0, shown: 0, rate, hold: 2.6, phase: 'typing', holdT: 0, fadeT: 0 };
+    this.cineRadio = { text, t: 0, shown: 0, rate, hold, phase: 'typing', holdT: 0, fadeT: 0 };
     requestAnimationFrame(() => line.classList.add('visible'));
   }
 
@@ -354,6 +356,23 @@ export class UI {
         <div class="ice-bottom">
           <span class="ice-hint">A and D: steer. Space: handbrake.</span>
           <span class="ice-speed"><span id="ice-speed-value">0</span> m/s</span>
+        </div>
+        <div id="ice-touch" aria-hidden="true">
+          <div id="ice-wheel">
+            <svg viewBox="-60 -60 120 120" aria-hidden="true">
+              <circle cx="0" cy="0" r="50" fill="none" stroke="rgba(10,10,16,0.55)" stroke-width="16"/>
+              <circle cx="0" cy="0" r="50" fill="none" stroke="#f5f1e8" stroke-width="10"/>
+              <path d="M -46 0 L -12 0 M 12 0 L 46 0 M 0 12 L 0 46" fill="none" stroke="#f5f1e8" stroke-width="8" stroke-linecap="round"/>
+              <circle cx="0" cy="0" r="14" fill="#262833" stroke="#f5f1e8" stroke-width="5"/>
+              <rect x="-7" y="-58" width="14" height="10" rx="5" fill="#ffd166"/>
+            </svg>
+          </div>
+          <div id="ice-brake">
+            <div id="ice-brake-slot">
+              <div id="ice-brake-knob"></div>
+            </div>
+            <span class="ice-brake-label">Handbrake</span>
+          </div>
         </div>`;
       this.iceEl = {
         root: this.iceHud,
@@ -361,7 +380,11 @@ export class UI {
         marker: this.iceHud.querySelector('#ice-progress-marker'),
         warning: this.iceHud.querySelector('#ice-warning'),
         speed: this.iceHud.querySelector('#ice-speed-value'),
+        wheel: this.iceHud.querySelector('#ice-wheel'),
+        brake: this.iceHud.querySelector('#ice-brake'),
+        brakeKnob: this.iceHud.querySelector('#ice-brake-knob'),
       };
+      this._iceTouch = { wheelId: null, wheelLast: 0, wheelAngle: 0, brakeId: null, brakeStartY: 0, brakePull: 0, brakeOn: false };
     }
     const rows = REINDEER.map((r) => `
       <div class="reindeer-row" data-id="${r.id}">
@@ -479,12 +502,47 @@ export class UI {
 
   showIceHud(show) {
     if (!this.iceEl) return;
+    this.resetIceTouch();
     this.iceEl.root.classList.toggle('hidden', !show);
     this.iceEl.root.setAttribute('aria-hidden', show ? 'false' : 'true');
     if (!show) {
       this.iceEl.warning.classList.add('hidden');
       this.iceEl.root.classList.remove('danger');
     }
+  }
+
+  // Touch steering wheel and pull lever for the train run.
+  resetIceTouch() {
+    const t = this._iceTouch;
+    const el = this.iceEl;
+    if (t) {
+      t.wheelId = null;
+      t.wheelLast = 0;
+      t.wheelAngle = 0;
+      t.brakeId = null;
+      t.brakeStartY = 0;
+      t.brakePull = 0;
+      t.brakeOn = false;
+    }
+    if (el) {
+      if (el.wheel) {
+        el.wheel.style.transform = 'rotate(0deg)';
+        el.wheel.classList.remove('dragging');
+      }
+      if (el.brake) el.brake.classList.remove('dragging', 'engaged');
+      if (el.brakeKnob) el.brakeKnob.style.transform = 'translate(-50%, 0px)';
+    }
+    if (this.cb.onIceSteer) this.cb.onIceSteer(0);
+    if (this.cb.onIceHandbrake) this.cb.onIceHandbrake(false);
+  }
+
+  applyIceSteer() {
+    const t = this._iceTouch;
+    if (!t) return;
+    if (this.iceEl && this.iceEl.wheel) {
+      this.iceEl.wheel.style.transform = `rotate(${(t.wheelAngle * 180 / Math.PI).toFixed(2)}deg)`;
+    }
+    if (this.cb.onIceSteer) this.cb.onIceSteer(t.wheelAngle / ICE_WHEEL_MAX);
   }
 
   updateIceHud({ progress = 0, speed = 0, danger = false } = {}) {
@@ -900,6 +958,88 @@ export class UI {
       throttle.addEventListener('pointerup', endThrottle);
       throttle.addEventListener('pointercancel', endThrottle);
       setThrottle(0, false);
+    }
+
+    // Train steering wheel: turn it around its hub like a real wheel.
+    const wheel = this.iceEl && this.iceEl.wheel;
+    if (wheel) {
+      const angleOf = (e) => {
+        const r = wheel.getBoundingClientRect();
+        return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2));
+      };
+      wheel.addEventListener('pointerdown', (e) => {
+        const t = this._iceTouch;
+        if (!t) return;
+        t.wheelId = e.pointerId;
+        t.wheelLast = angleOf(e);
+        try { wheel.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        wheel.classList.add('dragging');
+        e.preventDefault();
+      });
+      wheel.addEventListener('pointermove', (e) => {
+        const t = this._iceTouch;
+        if (!t || e.pointerId !== t.wheelId) return;
+        const a = angleOf(e);
+        let d = a - t.wheelLast;
+        while (d > Math.PI) d -= Math.PI * 2;
+        while (d < -Math.PI) d += Math.PI * 2;
+        t.wheelLast = a;
+        t.wheelAngle = Math.max(-ICE_WHEEL_MAX, Math.min(ICE_WHEEL_MAX, t.wheelAngle + d));
+        this.applyIceSteer();
+        e.preventDefault();
+      });
+      const endWheel = (e) => {
+        const t = this._iceTouch;
+        if (!t || e.pointerId !== t.wheelId) return;
+        t.wheelId = null;
+        t.wheelAngle = 0;
+        wheel.classList.remove('dragging');
+        this.applyIceSteer();
+      };
+      wheel.addEventListener('pointerup', endWheel);
+      wheel.addEventListener('pointercancel', endWheel);
+    }
+
+    // Train handbrake lever: pull the knob down toward you to hold the brake.
+    const brake = this.iceEl && this.iceEl.brake;
+    if (brake) {
+      const knob = this.iceEl.brakeKnob;
+      const setBrake = (pull, dragging) => {
+        const t = this._iceTouch;
+        if (!t) return;
+        t.brakePull = Math.max(0, Math.min(1, pull));
+        if (knob) knob.style.transform = `translate(-50%, ${(t.brakePull * ICE_BRAKE_TRAVEL).toFixed(1)}px)`;
+        const on = t.brakePull >= 0.5;
+        brake.classList.toggle('engaged', on);
+        if (dragging !== undefined) brake.classList.toggle('dragging', !!dragging);
+        if (on !== t.brakeOn) {
+          t.brakeOn = on;
+          if (this.cb.onIceHandbrake) this.cb.onIceHandbrake(on);
+        }
+      };
+      brake.addEventListener('pointerdown', (e) => {
+        const t = this._iceTouch;
+        if (!t) return;
+        t.brakeId = e.pointerId;
+        t.brakeStartY = e.clientY - t.brakePull * ICE_BRAKE_TRAVEL;
+        try { brake.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        brake.classList.add('dragging');
+        e.preventDefault();
+      });
+      brake.addEventListener('pointermove', (e) => {
+        const t = this._iceTouch;
+        if (!t || e.pointerId !== t.brakeId) return;
+        setBrake((e.clientY - t.brakeStartY) / ICE_BRAKE_TRAVEL, true);
+        e.preventDefault();
+      });
+      const endBrake = (e) => {
+        const t = this._iceTouch;
+        if (!t || e.pointerId !== t.brakeId) return;
+        t.brakeId = null;
+        setBrake(0, false);
+      };
+      brake.addEventListener('pointerup', endBrake);
+      brake.addEventListener('pointercancel', endBrake);
     }
   }
 

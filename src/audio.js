@@ -803,6 +803,28 @@ export class AudioEngine {
     }
   }
 
+  // Rising rumble and electrical whine while the Iron Dome shell charges up.
+  domeCharge(dur = 1.15) {
+    if (!this.sfx()) return;
+    const t = this.ctx.currentTime;
+    this.noise({ start: t, dur, gain: 0.16, type: 'lowpass', freq: 140, endFreq: 3200, q: 1.4, attack: dur * 0.85 });
+    this.tone({ freq: 55, endFreq: 240, type: 'sawtooth', start: t, dur, gain: 0.11, attack: dur * 0.8, filterFreq: 780 });
+    this.tone({ freq: 520, endFreq: 1900, type: 'sine', start: t, dur, gain: 0.03, attack: dur * 0.9 });
+  }
+
+  // The Iron Dome bursts open into its cage with a boom and shimmering bells.
+  domeBlast() {
+    if (!this.sfx()) return;
+    const t = this.ctx.currentTime;
+    this.noise({ start: t, dur: 1.1, gain: 0.24, type: 'lowpass', freq: 900, endFreq: 70, q: 0.7 });
+    this.noise({ start: t, dur: 0.45, gain: 0.12, type: 'bandpass', freq: 2400, q: 0.5 });
+    this.tone({ freq: 96, endFreq: 28, type: 'sine', start: t, dur: 0.9, gain: 0.26, attack: 0.005 });
+    this.tone({ freq: 260, endFreq: 52, type: 'sawtooth', start: t, dur: 0.55, gain: 0.09, filterFreq: 720 });
+    this.chimes(['C6', 'E6', 'G6', 'C7', 'E7', 'G7', 'B7', 'E8'], 0.07, 0.045, t + 0.35);
+    this.chimes(['G6', 'C7', 'E7'], 0.09, 0.035, t + 1.1);
+    this.noise({ start: t + 0.25, dur: 1.8, gain: 0.05, type: 'highpass', freq: 3600, attack: 0.1 });
+  }
+
   crash() {
     if (!this.sfx()) return;
     const t = this.ctx.currentTime;

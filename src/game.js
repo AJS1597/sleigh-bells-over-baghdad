@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   CITIES, CITY_ORDER, FLIGHT, WEAPONS, REINDEER, TOTAL_SPEED_WEIGHT, TOTAL_STEER_WEIGHT,
-  ENEMIES, DOGFIGHT, HOMING, SCORING, RADIO, SETTINGS_DEFAULTS, ICE_DRIFT, TRAIN_RADIO,
+  ENEMIES, DOGFIGHT, HOMING, SCORING, RADIO, SETTINGS_DEFAULTS, ICE_DRIFT, TRAIN_RADIO, DOME_CINE,
 } from './config.js';
 import { UI } from './ui.js';
 import { AudioEngine } from './audio.js';
@@ -180,6 +180,8 @@ export class Game {
         onTouchStick: (x, y) => { this.touchStick.x = x; this.touchStick.y = y; },
         onTouchThrottle: (value) => { if (this.state === 'playing') this.touchThrottle = value; },
         onTouchAction: (action, phase) => this.onTouchAction(action, phase),
+        onIceSteer: (v) => { if (this.ice) this.ice.touchSteer = clamp(v, -1, 1); },
+        onIceHandbrake: (on) => { if (this.ice) this.ice.touchHandbrake = !!on; },
       },
     });
     this.ui.settings = { ...this.settings };
@@ -248,6 +250,7 @@ export class Game {
     this.konamiUnlocked = false;
     this.iceNextCity = null;
     this.ice = null;
+    this.domeCine = null;
     this.trainBonus = 0;
     this.trainBonusCity = null;
     this.pendingNextCity = null;
@@ -621,6 +624,7 @@ export class Game {
     this.trainBonusCity = null;
     this.pendingNextCity = null;
     this.depart = null;
+    this.domeCine = null;
     this.ui.clearCine();
     this.ui.hideMenus();
     this.ui.showHUD(false);
@@ -1094,6 +1098,7 @@ export class Game {
       world, phase: 'cine', from, stage, holeCount,
       x: 0, z: 0, yaw: 0, vx: 0, vz: -ICE_DRIFT.startSpeed,
       steer: 0, handbrake: false, speed: ICE_DRIFT.startSpeed, slip: 0,
+      touchSteer: 0, touchHandbrake: false,
       yawRate: 0, roll: 0, pitch: 0, shake: 0,
       crackZ: ICE_DRIFT.startGap, gap: ICE_DRIFT.startGap, time: 0,
       accumulator: 0, introT: 0, failT: 0, finishT: 0, warnCooldown: 0,
@@ -1121,6 +1126,8 @@ export class Game {
     ice.vz = -ICE_DRIFT.startSpeed;
     ice.steer = 0;
     ice.handbrake = false;
+    ice.touchSteer = 0;
+    ice.touchHandbrake = false;
     ice.speed = ICE_DRIFT.startSpeed;
     ice.slip = 0;
     ice.yawRate = 0;
@@ -1214,8 +1221,9 @@ export class Game {
     if (!ice || ice.phase !== 'running') return;
     const C = ICE_DRIFT;
     const keys = this.keys;
-    const rawSteer = ((keys.has('KeyD') || keys.has('ArrowRight')) ? 1 : 0) - ((keys.has('KeyA') || keys.has('ArrowLeft')) ? 1 : 0);
-    const hb = keys.has('Space') || keys.has('ShiftLeft') || keys.has('ShiftRight');
+    const keySteer = ((keys.has('KeyD') || keys.has('ArrowRight')) ? 1 : 0) - ((keys.has('KeyA') || keys.has('ArrowLeft')) ? 1 : 0);
+    const rawSteer = clamp(keySteer + (ice.touchSteer || 0), -1, 1);
+    const hb = keys.has('Space') || keys.has('ShiftLeft') || keys.has('ShiftRight') || !!ice.touchHandbrake;
     ice.steer = damp(ice.steer, rawSteer, rawSteer === 0 ? 8 : 11, dt);
     ice.handbrake = hb;
     const steer = clamp(ice.steer, -1, 1);
@@ -1665,6 +1673,7 @@ export class Game {
     this.northPole = null;
     this.bifrost = null;
     this.ice = null;
+    this.domeCine = null;
     this.root = null;
     this.depart = null;
     this.sceneDirty = true;
@@ -1688,6 +1697,7 @@ export class Game {
     this.cheerFliers = [];
     this.cheerAnims = [];
     this.snowGlobes = [];
+    this.domeCine = null;
     this.radioQueue = [];
     this.radioBusyUntil = 0;
     this.hitMeshes = [];
@@ -2639,10 +2649,16 @@ export class Game {
         this.queueRadio(RADIO.batterySecond, 'medium');
       } else if (this.stats.batteriesTransformed >= 3) {
         this.cityWorld.openTunnel();
-        this.queueRadio(RADIO.tunnelOpen, 'high');
         const s0 = this.cityWorld.tunnel.samples[0];
         this.spawnFlash(new THREE.Vector3(s0.x, 32, s0.z), 0xffe7a0, 55, 0.85);
         this.shake = Math.min(1.4, this.shake + 0.28);
+        // In normal play the live dome bursts in a cutscene with the elf call.
+        // The secret route and debug hooks skip it and keep the short radio line.
+        const playDomeCine = !!this.cityWorld.ironDome && this.state === 'playing'
+          && !this.debugMode && source !== 'secret' && !this.domeCine;
+        if (!playDomeCine || !this.startDomeCutscene()) {
+          this.queueRadio(RADIO.tunnelOpen, 'high');
+        }
       }
     }
     this.cityWorld.setCheer(this.computeCheer());
@@ -2861,6 +2877,149 @@ export class Game {
       if (w.radio) this.queueRadio(w.radio, 'medium');
       this.audio.sleighBell(0.07);
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // Iron Dome explosion cutscene (Tel Aviv, third battery transformed)
+  // The whole action pauses while the dome bursts and the elf calls in.
+  // -------------------------------------------------------------------------
+
+  startDomeCutscene() {
+    if (this.state !== 'playing' || !this.cityWorld) return false;
+    const dome = this.cityWorld.ironDome;
+    if (!dome || this.domeCine) return false;
+    const fc = this.cityWorld.finalCenter;
+    const cx = fc ? fc.x : dome.group.position.x;
+    const cz = fc ? fc.z : dome.group.position.z;
+    this.ensureAudio();
+    this.state = 'dome';
+    this.firing = false;
+    this.keys.clear();
+    this.mouseStick.x = 0;
+    this.mouseStick.y = 0;
+    this.touchStick.x = 0;
+    this.touchStick.y = 0;
+    this.clearLock();
+    this.ui.showHUD(false);
+    this.ui.clearRadio();
+    this.ui.clearCine();
+    this.radioQueue = [];
+    this.radioBusyUntil = 0;
+    document.body.classList.remove('playing');
+    this.audio.setMissileProximity(0);
+    this.audio.setPaused(false);
+    const C = DOME_CINE;
+    this.domeCine = {
+      t: 0, cx, cz, radius: dome.radius, height: dome.height,
+      blasted: false, radioStarted: false, radioVoiceDur: 0,
+      line: RADIO.ironDomeDown, duration: C.minLength, ending: false,
+    };
+    this.audio.domeCharge(C.chargeTime);
+    dome.explode();
+    this.updateDomeCine(0);
+    return true;
+  }
+
+  triggerDomeBlastFx(c) {
+    this.audio.domeBlast();
+    const top = new THREE.Vector3(c.cx, c.height * 0.62, c.cz);
+    this.spawnFlash(top, 0xffe7a0, 240, 1.0);
+    this.spawnFlash(new THREE.Vector3(c.cx, c.height * 0.45, c.cz + c.radius * 0.35), 0xfff3d0, 120, 0.6);
+    const camAng = Math.atan2(this.camera.position.z - c.cz, this.camera.position.x - c.cx);
+    for (let i = 0; i < 9; i++) {
+      const a = camAng + rand(-1.25, 1.25);
+      const el = rand(0.25, 1.15);
+      const pos = new THREE.Vector3(
+        c.cx + Math.cos(a) * c.radius * Math.sin(el),
+        0.2 + Math.cos(el) * c.height,
+        c.cz + Math.sin(a) * c.radius * Math.sin(el)
+      );
+      const warm = i % 3 === 0;
+      this.spawnBurst(pos, warm ? [0xffe7a0, 0xffffff, 0xffb04a, 0xff8a3c] : CHEER_COLORS, 18, {
+        speed: rand(110, 170), size: rand(16, 24), life: rand(1.3, 1.9), gravity: 26, up: rand(24, 44), drag: 0.55,
+      });
+      this.spawnFlash(pos, warm ? 0xffd27a : 0xfff3d0, rand(50, 80), rand(0.45, 0.7));
+    }
+    this.spawnBurst(top, [0xffe7a0, 0xffffff, 0xffc46a], 28, { speed: 190, size: 26, life: 2.1, gravity: 62, up: 85, drag: 0.5 });
+  }
+
+  updateDomeCine(dt) {
+    const c = this.domeCine;
+    if (!c || !this.cityWorld) return;
+    const C = DOME_CINE;
+    if (dt > 0) c.t += dt;
+    const t = c.t;
+    if (!c.blasted && t >= C.chargeTime) {
+      c.blasted = true;
+      this.triggerDomeBlastFx(c);
+    }
+    if (!c.radioStarted && t >= C.radioAt) {
+      c.radioStarted = true;
+      c.radioVoiceDur = this.audio.radio(c.line) || 0;
+      this.ui.showCineRadio(c.line, c.radioVoiceDur, C.radioHold);
+      c.duration = Math.max(C.minLength, t + c.radioVoiceDur + C.radioHold + 0.38 + 0.35);
+    }
+    // Slow orbit around the dome: push in for the burst, drift back for the call.
+    const settle = clamp(t / 2.4, 0, 1);
+    const ease = settle * settle * (3 - 2 * settle);
+    const tail = clamp((t - Math.max(C.chargeTime + 1.4, c.duration * 0.55)) / 2.2, 0, 1);
+    const tailEase = tail * tail * (3 - 2 * tail);
+    const orbit = clamp(t / Math.max(0.001, c.duration), 0, 1);
+    const ang = 2.66 - orbit * 0.24;
+    const dist = lerp(920, 610, ease) + tailEase * 70;
+    const camY = lerp(185, 124, ease) + tailEase * 44;
+    const lookY = lerp(74, 104, ease);
+    let jx = 0, jy = 0, jz = 0, shake = 0;
+    const bt = t - C.chargeTime;
+    if (bt >= 0) {
+      shake = 5.2 * Math.exp(-bt * 2.1) + 1.3 * Math.exp(-bt * 0.7);
+      const jt = t * 37;
+      jx = Math.sin(jt * 1.31) * shake;
+      jy = Math.sin(jt * 1.73 + 1.2) * shake * 0.7;
+      jz = Math.cos(jt * 1.17 + 0.4) * shake;
+    }
+    const cam = this._tmp.v1;
+    const look = this._tmp.v2;
+    cam.set(c.cx + Math.cos(ang) * dist + jx, camY + jy, c.cz + Math.sin(ang) * dist + jz);
+    look.set(c.cx, lookY, c.cz);
+    this.setCameraFov(lerp(50, 54, ease));
+    this.camera.position.copy(cam);
+    this.camera.lookAt(look);
+    if (shake > 0.001) this.camera.rotateZ(Math.sin(t * 43) * 0.012 * Math.min(1, shake / 3));
+    this.camera.updateMatrixWorld(true);
+    const atmo = this.scene.userData.atmosphere;
+    if (atmo) atmo.localFog = 0;
+    this.cityWorld.tick(this.time, dt, this.camera, this.player ? { rudolphOn: this.rudolphLightOn, x: this.player.pos.x, z: this.player.pos.z } : undefined);
+    this.updateParticles(dt);
+    this.updateFlashes(dt);
+    if (c.radioStarted && t >= c.duration && !c.ending) {
+      c.ending = true;
+      this.finishDomeCine();
+    }
+  }
+
+  finishDomeCine() {
+    if (this.state !== 'dome') return;
+    this.domeCine = null;
+    this.ui.clearCine();
+    this.ui.clearRadio();
+    this.ui.showHUD(true);
+    this.state = 'playing';
+    this.accumulator = 0;
+    this.firing = false;
+    this.keys.clear();
+    this.mouseStick.x = 0;
+    this.mouseStick.y = 0;
+    this.touchStick.x = 0;
+    this.touchStick.y = 0;
+    document.body.classList.add('playing');
+    this.refreshHUD(true);
+    this.updateCameraRig(0);
+    if (this.lockRequired && this.pointerLockSupported && !this.locked) {
+      this.openPause();
+      return;
+    }
+    this.checkWin();
   }
 
   // -------------------------------------------------------------------------
@@ -4366,6 +4525,8 @@ export class Game {
       this.updateIce(dt);
     } else if (st === 'depart') {
       this.updateDepart(dt);
+    } else if (st === 'dome') {
+      this.updateDomeCine(dt);
     } else if (st === 'victory') {
       this.updateVictory(dt);
     } else if (st === 'title' || st === 'brief') {
@@ -4385,7 +4546,7 @@ export class Game {
     this.audio.update(dt, { active, flight01 });
     const st2 = this.state;
     const sceneExtent = this.scene.userData.shadowExtent || 115;
-    const extent = st2 === 'brief' ? 230 : st2 === 'result' ? 150 : st2 === 'playing' || st2 === 'paused' ? 115 : st2 === 'launch' ? 120 : 100;
+    const extent = st2 === 'brief' ? 230 : st2 === 'result' ? 150 : st2 === 'playing' || st2 === 'paused' || st2 === 'dome' ? 115 : st2 === 'launch' ? 120 : 100;
     this.pipeline.render(this.scene, this.camera, {
       dt,
       shadowExtent: st2 === 'brief' ? 230 : Math.min(sceneExtent, extent),
@@ -4503,7 +4664,23 @@ export class Game {
         return g.debugIceState();
       },
       iceState() { return g.debugIceState(); },
+      startDomeCutscene() { return g.debugStartDomeCutscene(); },
+      advanceDome(seconds = 1) {
+        let remaining = Math.max(0, Math.min(30, seconds));
+        while (remaining > 1e-6 && g.state === 'dome') {
+          const step = Math.min(FIXED, remaining);
+          g.updateDomeCine(step);
+          remaining -= step;
+        }
+        return g.debugState();
+      },
     });
+  }
+
+  debugStartDomeCutscene() {
+    if (!this.cityWorld || !this.cityWorld.ironDome) return this.debugState();
+    if (this.state === 'playing') this.startDomeCutscene();
+    return this.debugState();
   }
 
   debugIceState() {
@@ -4518,6 +4695,8 @@ export class Game {
       vx: ice.vx,
       vz: ice.vz,
       speed: ice.speed,
+      touchSteer: ice.touchSteer,
+      touchHandbrake: ice.touchHandbrake,
       progress: clamp(-ice.z / ICE_DRIFT.length, 0, 1),
       gap: ice.gap,
       crackZ: ice.crackZ,
@@ -4775,6 +4954,22 @@ export class Game {
       camera: { x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z, fov: this.camera.fov },
       tunnelData: tunnel ? { open: tunnel.open, entered: tunnel.entered, exited: tunnel.exited } : null,
       ice: this.ice ? this.debugIceState() : null,
+      domeCine: this.domeCine ? {
+        t: this.domeCine.t, duration: this.domeCine.duration,
+        blasted: this.domeCine.blasted, radioStarted: this.domeCine.radioStarted,
+        radioVoiceDur: this.domeCine.radioVoiceDur, line: this.domeCine.line, ending: this.domeCine.ending,
+      } : null,
+      ironDome: this.cityWorld && this.cityWorld.ironDome ? {
+        exploded: this.cityWorld.ironDome.exploded,
+        exploding: this.cityWorld.ironDome.exploding,
+        blastT: this.cityWorld.ironDome.blastT,
+        current: this.cityWorld.ironDome.current,
+        target: this.cityWorld.ironDome.target,
+        cageOpacity: this.cityWorld.ironDome.cageMat.opacity,
+        shellVisible: this.cityWorld.ironDome.shell.visible,
+      } : null,
+      cineRadio: this.ui.cineRadioEl ? this.ui.cineRadioEl.textContent : '',
+      cineRadioVisible: this.ui.cineRadioEl ? this.ui.cineRadioEl.classList.contains('visible') : false,
       result: this.resultData ? {
         score: this.resultData.result.score, stars: this.resultData.result.stars, time: this.resultData.result.time,
         breakdown: this.resultData.result.breakdown, prevBest: this.resultData.prevBest,

@@ -1180,6 +1180,147 @@ body.touch #radio-line {
   font-weight: 650;
 }
 
+/* Mobile train controls: turn the wheel to steer, pull the lever to handbrake */
+#ice-touch {
+  display: none;
+}
+
+body.touch #ice-touch {
+  display: block;
+}
+
+body.touch .ice-hint {
+  display: none;
+}
+
+#ice-wheel {
+  position: absolute;
+  left: 14px;
+  bottom: 18px;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5));
+  transition: transform 160ms ease-out;
+}
+
+#ice-wheel svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+#ice-wheel.dragging {
+  transition: none;
+  cursor: grabbing;
+}
+
+#ice-brake {
+  position: absolute;
+  right: 14px;
+  bottom: 18px;
+  width: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 6px;
+  border-radius: 16px;
+  background: rgba(12, 12, 18, 0.56);
+  border: 1px solid rgba(245, 241, 232, 0.16);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+
+#ice-brake.dragging {
+  cursor: grabbing;
+}
+
+#ice-brake-slot {
+  position: relative;
+  width: 36px;
+  height: 86px;
+  border-radius: 18px;
+  background: rgba(8, 8, 12, 0.72);
+  border: 1px solid rgba(245, 241, 232, 0.22);
+  overflow: hidden;
+}
+
+#ice-brake-slot::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  bottom: 10px;
+  width: 4px;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: rgba(245, 241, 232, 0.18);
+}
+
+#ice-brake-knob {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  width: 32px;
+  height: 24px;
+  border-radius: 12px;
+  background: linear-gradient(#e14646, #a92020);
+  border: 2px solid rgba(255, 226, 160, 0.75);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
+  transform: translate(-50%, 0px);
+  transition: transform 140ms ease-out, background 120ms ease;
+  pointer-events: none;
+}
+
+#ice-brake.dragging #ice-brake-knob {
+  transition: none;
+}
+
+#ice-brake.engaged #ice-brake-knob {
+  background: linear-gradient(#ffd166, #ff8a3c);
+  box-shadow: 0 0 12px rgba(255, 209, 102, 0.85);
+}
+
+#ice-brake.engaged #ice-brake-slot {
+  border-color: rgba(255, 209, 102, 0.8);
+}
+
+.ice-brake-label {
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+}
+
+@media (max-height: 460px) {
+  #ice-wheel {
+    width: 104px;
+    height: 104px;
+    left: 12px;
+    bottom: 12px;
+  }
+
+  #ice-brake {
+    right: 12px;
+    bottom: 12px;
+  }
+}
+
+@media (max-width: 380px) {
+  #ice-wheel {
+    width: 104px;
+    height: 104px;
+  }
+}
+
 /* --------------------------------------------------------------------------
    Train cutscene: countdown and elf radio caption
    -------------------------------------------------------------------------- */
