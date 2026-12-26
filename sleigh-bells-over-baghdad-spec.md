@@ -701,6 +701,7 @@ Touch HUD (coarse-pointer devices only):
 - Primary filled button, naming the exact next action: "Fly to Baghdad", "Continue to Fallujah", "Continue to Tel Aviv", or "Play from Baghdad" after the campaign is complete.
 - Quiet menu rows below, each a full-width clickable row with a visible right-aligned cue before hover: "Cities" (only after the first win) and "Settings".
 - No controls wall, no credits scroll, no social links. Controls are shown in the mission brief and pause screen only where needed.
+- Secret: entering the Konami code (up, up, down, down, left, right, left, right, B, A) on the title screen starts the Bifrost directly to Tel Aviv, skipping the menu, with Carol of the Bells forced for the Bifrost and Tel Aviv music.
 
 **Cities**
 

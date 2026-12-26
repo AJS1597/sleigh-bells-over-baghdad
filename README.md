@@ -20,6 +20,7 @@ Desktop browsers with a mouse and keyboard are the primary target. Touch control
 - **Weapons:** The blaster fires 10 shots per second with a heat ring on the reticle. Present rockets require a lock and cannot be resupplied in a city. Flare dust diverts inbound homing missiles within 150 m.
 - **Fail states:** The city fails if all reindeer are lost, sleigh health reaches zero, or the sleigh touches the ground, a building, or tunnel geometry. The HUD shows no timer, score, or minimap during flight.
 - **Tel Aviv finale:** Three Iron Dome batteries fire homing interceptors. Transforming all three ends the dome shimmer with an aurora and snowfall and opens a tunnel. Flying through the tunnel reveals the final district and its last wave. Winning starts a five-second victory flight and completes the campaign.
+- **Title secret:** On the title screen, enter the Konami code (up, up, down, down, left, right, left, right, B, A) to start the Bifrost straight to Tel Aviv. Carol of the Bells is guaranteed for the Bifrost and Tel Aviv music on this route.
 
 ## Controls
 

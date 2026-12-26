@@ -234,6 +234,8 @@ export class Game {
     this.dustTimer = 0;
     this.deliveryCooldown = 0;
     this.tunnelMood = false;
+    this.secretCarol = false;
+    this.konamiStep = 0;
     this.entryCityId = null;
     this.briefReturn = 'title';
     this.briefCityId = null;
@@ -342,6 +344,7 @@ export class Game {
   bindInput() {
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Tab') return;
+      if (!e.repeat) this.trackKonami(e.code);
       if (this.state === 'playing' && !this.ui.currentScreen) {
         if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.fireRocketAction(); return; }
         if (e.code === 'ControlLeft' || e.code === 'ControlRight') { e.preventDefault(); if (!e.repeat) this.useFlareDust(); return; }
@@ -398,6 +401,50 @@ export class Game {
     });
     window.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
+  }
+
+  trackKonami(code) {
+    const seq = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'KeyB', 'KeyA'];
+    if (this.state !== 'title' || this.ui.currentScreen !== 'title') { this.konamiStep = 0; return; }
+    if (code === seq[this.konamiStep]) {
+      this.konamiStep += 1;
+      if (this.konamiStep === seq.length) {
+        this.konamiStep = 0;
+        this.startSecretIsrael();
+      }
+      return;
+    }
+    this.konamiStep = code === seq[0] ? 1 : 0;
+  }
+
+  async startSecretIsrael() {
+    if (this.state !== 'title' || this.transitioning) return;
+    this.konamiStep = 0;
+    this.secretCarol = true;
+    this.entryCityId = 'telAviv';
+    this.transitioning = true;
+    this.state = 'transition';
+    this.lockRequired = !this.debugMode;
+    if (this.lockRequired) this.requestLock();
+    this.ui.hideMenus();
+    this.ui.showHUD(false);
+    document.body.classList.remove('playing');
+    this.audio.setPaused(false);
+    this.audio.setMissileProximity(0);
+    this.ensureAudio();
+    await this.ui.fadeTo(1, 180);
+    this.clearGameplay();
+    this.clearScene();
+    this.setupBifrost();
+    this.state = 'bifrost';
+    this.bifrostTime = 0;
+    this.bifrostEnding = false;
+    this.bifrostSteer.x = 0;
+    this.bifrostSteer.y = 0;
+    this.transitioning = false;
+    this.ensureAudio();
+    this.audio.playMusic('bifrost', 'carolOfTheBells');
+    await this.ui.fadeTo(0, 240);
   }
 
   onTouchAction(action, phase) {
@@ -514,6 +561,7 @@ export class Game {
 
   returnToTitleMenu() {
     this.exitLock();
+    this.secretCarol = false;
     this.lockRequired = false;
     this.ui.hideMenus();
     this.ui.showHUD(false);
@@ -532,6 +580,7 @@ export class Game {
 
   startBrief(cityId, returnTo = 'title') {
     if (!CITIES[cityId]) return;
+    this.secretCarol = false;
     this.exitLock();
     this.lockRequired = false;
     this.ui.hideMenus();
@@ -677,6 +726,7 @@ export class Game {
   async enterCity(cityId) {
     if (this.transitioning) return;
     if (!CITIES[cityId]) return;
+    this.secretCarol = false;
     this.transitioning = true;
     this.entryCityId = cityId;
     this.state = 'transition';
@@ -860,7 +910,7 @@ export class Game {
     this.ui.setHudCity(this.city);
     this.ui.showHUD(true);
     this.refreshHUD(true);
-    this.audio.playMusic(this.city.music);
+    this.audio.playMusic(this.city.music, this.secretCarol && this.city.id === 'telAviv' ? 'carolOfTheBells' : null);
     if (this.city.id === 'baghdad' && this.city.startRadio && !this.session.baghdadStarted) {
       this.session.baghdadStarted = true;
       this.queueRadio(this.city.startRadio, 'start');

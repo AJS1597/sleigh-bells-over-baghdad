@@ -172,12 +172,13 @@ function compileTrack(def) {
   };
 }
 
-export function makeTrack(name, lastCarolId = null, rng = Math.random) {
+export function makeTrack(name, lastCarolId = null, rng = Math.random, forceCarolId = null) {
   const arr = ARRANGEMENTS[name];
   if (!arr) return null;
   if (!arr.carol) return compileTrack({ ...arr, trackName: name, carolId: null });
   let carolId;
-  if (arr.carol === 'last' && lastCarolId && CAROLS[lastCarolId]) carolId = lastCarolId;
+  if (forceCarolId && CAROLS[forceCarolId]) carolId = forceCarolId;
+  else if (arr.carol === 'last' && lastCarolId && CAROLS[lastCarolId]) carolId = lastCarolId;
   else carolId = pickCarol(rng, lastCarolId);
   const carol = CAROLS[carolId] || CAROLS.carolOfTheBells;
   const bars = arr.barsLimit ? Math.min(arr.barsLimit, carol.bars) : carol.bars;
@@ -423,10 +424,11 @@ export class AudioEngine {
     this.missileProx = Math.max(0, Math.min(1, v));
   }
 
-  playMusic(name) {
+  playMusic(name, forceCarolId = null) {
     if (!this.ctx) return;
-    if (this.currentTrack === name && this.currentLoop && !this.currentLoop.stopping) return;
-    const track = makeTrack(name, this.lastCarolId);
+    const forced = forceCarolId && CAROLS[forceCarolId] ? forceCarolId : null;
+    if (this.currentTrack === name && this.currentLoop && !this.currentLoop.stopping && (!forced || this.currentCarol === forced)) return;
+    const track = makeTrack(name, this.lastCarolId, Math.random, forced);
     if (!track) { this.currentLoop = null; this.currentTrack = null; this.currentCarol = null; return; }
     if (this.currentLoop) this.currentLoop.fadeOut(0.7);
     this.currentLoop = new MusicLoop(this.ctx, this, track);
