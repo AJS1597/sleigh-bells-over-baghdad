@@ -515,13 +515,18 @@ export class UI {
     pip.style.top = `${point.y}px`;
   }
 
-  setMissileArc(angleDeg) {
+  setMissileArc(angleDeg, color = '#ff5a4f', opacity = 1) {
     const arc = this.el.missileArc;
     if (angleDeg === null || angleDeg === undefined) {
       arc.setAttribute('opacity', '0');
       return;
     }
-    arc.setAttribute('opacity', '1');
+    const a = Math.max(0, Math.min(1, opacity));
+    if (this.hudCache.missileArcColor !== color) {
+      this.hudCache.missileArcColor = color;
+      arc.setAttribute('stroke', color);
+    }
+    arc.setAttribute('opacity', a.toFixed(3));
     arc.setAttribute('transform', `rotate(${angleDeg.toFixed(1)})`);
   }
 

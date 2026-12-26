@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   CITIES, CITY_ORDER, FLIGHT, WEAPONS, REINDEER, TOTAL_SPEED_WEIGHT, TOTAL_STEER_WEIGHT,
-  ENEMIES, DOGFIGHT, SCORING, RADIO, SETTINGS_DEFAULTS,
+  ENEMIES, DOGFIGHT, HOMING, SCORING, RADIO, SETTINGS_DEFAULTS,
 } from './config.js';
 import { UI } from './ui.js';
 import { AudioEngine } from './audio.js';
@@ -234,7 +234,10 @@ export class Game {
     this.dustTimer = 0;
     this.deliveryCooldown = 0;
     this.tunnelMood = false;
+    this.missileArcAngle = null;
+    this.missileArcGrayT = 0;
     this.secretCarol = false;
+    this.secretTunnel = false;
     this.konamiStep = 0;
     this.entryCityId = null;
     this.briefReturn = 'title';
@@ -421,6 +424,7 @@ export class Game {
     if (this.state !== 'title' || this.transitioning) return;
     this.konamiStep = 0;
     this.secretCarol = true;
+    this.secretTunnel = true;
     this.entryCityId = 'telAviv';
     this.transitioning = true;
     this.state = 'transition';
@@ -562,6 +566,7 @@ export class Game {
   returnToTitleMenu() {
     this.exitLock();
     this.secretCarol = false;
+    this.secretTunnel = false;
     this.lockRequired = false;
     this.ui.hideMenus();
     this.ui.showHUD(false);
@@ -581,6 +586,7 @@ export class Game {
   startBrief(cityId, returnTo = 'title') {
     if (!CITIES[cityId]) return;
     this.secretCarol = false;
+    this.secretTunnel = false;
     this.exitLock();
     this.lockRequired = false;
     this.ui.hideMenus();
@@ -727,6 +733,7 @@ export class Game {
     if (this.transitioning) return;
     if (!CITIES[cityId]) return;
     this.secretCarol = false;
+    this.secretTunnel = false;
     this.transitioning = true;
     this.entryCityId = cityId;
     this.state = 'transition';
@@ -915,9 +922,38 @@ export class Game {
       this.session.baghdadStarted = true;
       this.queueRadio(this.city.startRadio, 'start');
     }
+    if (this.secretTunnel && this.city.id === 'telAviv') this.startSecretTunnelRun();
     if (this.lockRequired && this.pointerLockSupported && !this.locked) {
       this.openPause();
     }
+  }
+
+  startSecretTunnelRun() {
+    const w = this.cityWorld;
+    if (!w || !w.tunnel || !this.player) return;
+    for (const e of this.enemies) {
+      if (e.alive && e.type === 'battery') this.transformEnemy(e, 'secret');
+    }
+    w.openTunnel();
+    this.tunnelMood = false;
+    const s0 = w.tunnel.samples[0];
+    const p = this.player;
+    p.pos.set(s0.x - 80, clamp(s0.h * 0.58, 10, 26), s0.z);
+    p.yaw = Math.atan2(-s0.tx, -s0.tz);
+    p.pitch = 0;
+    p.roll = 0;
+    p.yawVel = 0;
+    p.pitchVel = 0;
+    p.rollVel = 0;
+    p.rollHold = 0;
+    p.speed = lerp(FLIGHT.minSpeed, FLIGHT.maxSpeed, p.throttle) * this.speedFactor;
+    this.outOfBounds = false;
+    this.shake = 0;
+    this.pipeline.resetHistory();
+    this.updateCameraRig(0);
+    if (this.rig) this.rig.group.updateMatrixWorld(true);
+    this.updateReindeerWorld();
+    this.scene.updateMatrixWorld(true);
   }
 
   // -------------------------------------------------------------------------
@@ -1012,6 +1048,8 @@ export class Game {
     this.muzzleTimer = 0;
     this.outOfBounds = false;
     this.tunnelMood = false;
+    this.missileArcAngle = null;
+    this.missileArcGrayT = 0;
     this.audio.setMissileProximity(0);
     if (this.ui) {
       this.ui.clearRadio();
@@ -2224,6 +2262,8 @@ export class Game {
     this.exitLock();
     this.lockRequired = false;
     this.clearCombatProjectiles();
+    this.missileArcAngle = null;
+    this.missileArcGrayT = 0;
     this.ui.setMissileArc(null);
     this.cityWorld.setCheer(1);
     this.setCameraFov(62);
@@ -3217,6 +3257,7 @@ export class Game {
       kind, ownerId, mesh: group, pos: origin.clone(), prev: origin.clone(), dir,
       speed, turnRate, life, maxLife: life, age: 0, dmgSleigh, dmgReindeer,
       alive: true, decoyed: false, decoyT: 0, decoyPoint: null, trailT: 0,
+      lost: false, lostT: 0, blockedT: 0, offT: 0, losT: 0,
       hp: hp || (kind === 'interceptor' ? ENEMIES.interceptor.hull : 999), hitMesh: null,
     };
     if (kind === 'interceptor') {
@@ -3263,6 +3304,37 @@ export class Game {
     if (idx >= 0) this.removeHomingAt(idx);
   }
 
+  loseHomingLock(m) {
+    if (!m || !m.alive || m.lost) return;
+    m.lost = true;
+    m.lostT = HOMING.lostCoast;
+  }
+
+  homingLineBlocked(a, b) {
+    const w = this.cityWorld;
+    if (!w || !w.colliders) return false;
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    const dist = Math.hypot(dx, dy, dz);
+    const steps = Math.max(9, Math.min(64, Math.ceil(dist / 8)));
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const x = a.x + dx * t, y = a.y + dy * t, z = a.z + dz * t;
+      if (y < 0.6) continue;
+      for (const c of w.colliders) {
+        if (x >= c.minX && x <= c.maxX && z >= c.minZ && z <= c.maxZ && y <= c.top) return true;
+      }
+    }
+    return false;
+  }
+
+  homingCrashed(pos) {
+    if (pos.y <= HOMING.groundY) return true;
+    const w = this.cityWorld;
+    if (!w) return false;
+    if (w.tunnel && w.tunnel.open && w.tunnelCrash(pos)) return true;
+    return !!w.buildingCrash(pos);
+  }
+
   updateHoming(dt) {
     const tp = this._tmp.v1;
     const tv = this._tmp.v2;
@@ -3273,29 +3345,51 @@ export class Game {
       if (!m.alive) { this.removeHomingAt(i); continue; }
       m.age += dt;
       m.life -= dt;
-      let targetPoint;
-      if (m.decoyed) {
+      let targetPoint = null;
+      if (m.lost) {
+        m.lostT -= dt;
+      } else if (m.decoyed) {
         m.decoyT += dt;
         targetPoint = m.decoyPoint;
       } else {
-        targetPoint = tp;
+        targetPoint = tp.copy(this.player.pos);
         this.playerVelocity(tv);
-        targetPoint.copy(this.player.pos).addScaledVector(tv, 0.12);
+        targetPoint.addScaledVector(tv, 0.12);
         targetPoint.y -= 0.6;
       }
-      to.copy(targetPoint).sub(m.pos);
-      let dist = to.length();
-      if (m.decoyed && (dist < 55 || m.decoyT > 3.4)) {
-        this.spawnBurst(m.pos.clone(), [0xffffff, 0xffe7a0, 0xbfe9ff], 10, { speed: 8, size: 1.0, life: 0.6, gravity: 1 });
-        this.removeHomingAt(i);
-        if (this.state !== 'playing') return;
-        continue;
+      let dist = 0;
+      if (targetPoint) {
+        to.copy(targetPoint).sub(m.pos);
+        dist = to.length();
+        if (m.decoyed && (dist < 55 || m.decoyT > 3.4)) {
+          this.spawnBurst(m.pos.clone(), [0xffffff, 0xffe7a0, 0xbfe9ff], 10, { speed: 8, size: 1.0, life: 0.6, gravity: 1 });
+          this.removeHomingAt(i);
+          if (this.state !== 'playing') return;
+          continue;
+        }
       }
-      if (dist > 0.001) {
+      if (targetPoint && dist > 0.001) {
         desired.copy(to).divideScalar(dist);
         const ang = Math.acos(clamp(m.dir.dot(desired), -1, 1));
-        if (ang > 1e-4) {
-          const step = Math.min(1, (m.turnRate * dt) / ang);
+        if (!m.decoyed && !m.lost) {
+          if (ang > HOMING.coneLoss) {
+            m.offT += dt;
+            if (m.offT >= HOMING.coneTime) this.loseHomingLock(m);
+          } else {
+            m.offT = Math.max(0, m.offT - dt * 2);
+          }
+          m.losT -= dt;
+          if (m.losT <= 0 && !m.lost) {
+            m.losT = HOMING.losInterval;
+            if (this.homingLineBlocked(m.pos, targetPoint)) m.blockedT += HOMING.losInterval;
+            else m.blockedT = 0;
+            if (m.blockedT >= HOMING.losTime) this.loseHomingLock(m);
+          }
+        }
+        if (!m.lost && ang > 1e-4) {
+          const lowTarget = !m.decoyed && targetPoint.y <= HOMING.lowAltY;
+          const turn = m.turnRate * (lowTarget ? HOMING.lowAltTurn : 1);
+          const step = Math.min(1, (turn * dt) / ang);
           m.dir.lerp(desired, step).normalize();
         }
       }
@@ -3313,11 +3407,24 @@ export class Game {
         this.spawnParticle(tail, c, rand(0.7, 1.1), rand(0.35, 0.6), 0.8, { grav: -0.5 });
       }
 
-      if (!m.decoyed) {
+      if (m.age > HOMING.collideDelay && this.homingCrashed(m.pos)) {
+        this.spawnBurst(m.pos.clone(), [0xffffff, 0xffe7a0, 0xb0a89e], 12, { speed: 9, size: 1.0, life: 0.6, gravity: 3 });
+        this.removeHomingAt(i);
+        if (this.state !== 'playing') return;
+        continue;
+      }
+      if (m.lost && m.lostT <= 0) {
+        this.spawnBurst(m.pos.clone(), [0xffffff, 0xffe7a0], 6, { speed: 6, size: 0.7, life: 0.4, gravity: 1 });
+        this.removeHomingAt(i);
+        if (this.state !== 'playing') return;
+        continue;
+      }
+
+      if (!m.decoyed && !m.lost) {
         if (m.age > 0.28) {
           tp.copy(this.player.pos);
           tp.y -= 0.6;
-          if (distPointSegmentSq(tp, m.prev, m.pos) <= 4.3 * 4.3) {
+          if (distPointSegmentSq(tp, m.prev, m.pos) <= HOMING.hitRadius * HOMING.hitRadius) {
             const hitPoint = this.player.pos.clone();
             this.spawnBurst(hitPoint, [0xffb06a, 0xff5a4f, 0xffffff, 0xffd166], 24, { speed: 18, size: 1.5, life: 0.9, gravity: 5 });
             this.spawnFlash(hitPoint, 0xffb06a, 26, 0.4);
@@ -3341,25 +3448,39 @@ export class Game {
     }
   }
 
-  updateMissileHUD() {
+  updateMissileHUD(dt = 0) {
     let nearest = null;
     let bestD = Infinity;
     for (const m of this.homing) {
-      if (!m.alive || m.decoyed) continue;
+      if (!m.alive || m.decoyed || m.lost) continue;
       if (m.kind === 'missile' || m.kind === 'interceptor') {
         const d = m.pos.distanceTo(this.player.pos);
         if (d < bestD) { bestD = d; nearest = m; }
       }
     }
-    if (!nearest) {
-      this.ui.setMissileArc(null);
-      this.audio.setMissileProximity(0);
+    if (nearest) {
+      const local = this._tmp.v1.copy(nearest.pos).sub(this.camera.position).applyQuaternion(this._tmp.q1.copy(this.camera.quaternion).invert());
+      const angle = Math.atan2(local.x, local.y) * 180 / Math.PI;
+      this.missileArcAngle = angle;
+      this.missileArcGrayT = 0;
+      this.ui.setMissileArc(angle, '#ff5a4f', 1);
+      this.audio.setMissileProximity(clamp(1 - (bestD - 55) / 365, 0, 1));
       return;
     }
-    const local = this._tmp.v1.copy(nearest.pos).sub(this.camera.position).applyQuaternion(this._tmp.q1.copy(this.camera.quaternion).invert());
-    const angle = Math.atan2(local.x, local.y) * 180 / Math.PI;
-    this.ui.setMissileArc(angle);
-    this.audio.setMissileProximity(clamp(1 - (bestD - 55) / 365, 0, 1));
+    this.audio.setMissileProximity(0);
+    if (this.missileArcAngle === null) {
+      this.ui.setMissileArc(null);
+      return;
+    }
+    this.missileArcGrayT += dt;
+    const alpha = 1 - this.missileArcGrayT / HOMING.arcFade;
+    if (alpha <= 0) {
+      this.missileArcAngle = null;
+      this.missileArcGrayT = 0;
+      this.ui.setMissileArc(null);
+    } else {
+      this.ui.setMissileArc(this.missileArcAngle, '#8b9096', alpha);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -3487,7 +3608,7 @@ export class Game {
     this.updatePresentDrops(dt);
     this.updateParticles(dt);
     this.updateFlashes(dt);
-    this.updateMissileHUD();
+    this.updateMissileHUD(dt);
     this.pumpRadio();
     this.refreshHUD();
   }
@@ -3866,7 +3987,7 @@ export class Game {
         parts: Object.fromEntries(Object.entries(e.parts).map(([k, v]) => [k, v.hp])),
       })),
       transformedEnemyIds: this.enemies.filter((e) => e.transformed).map((e) => e.id),
-      homing: this.homing.map((h) => ({ kind: h.kind, ownerId: h.ownerId, alive: h.alive, decoyed: h.decoyed, x: h.pos.x, y: h.pos.y, z: h.pos.z, life: h.life, hp: h.hp })),
+      homing: this.homing.map((h) => ({ kind: h.kind, ownerId: h.ownerId, alive: h.alive, decoyed: h.decoyed, lost: !!h.lost, x: h.pos.x, y: h.pos.y, z: h.pos.z, life: h.life, hp: h.hp })),
       enemyShots: this.enemyShots ? this.enemyShots.length : 0,
       rockets: this.rockets.map((r) => ({ target: r.target.kind, life: r.life, x: r.pos.x, y: r.pos.y, z: r.pos.z })),
       pickups: this.pickups.length,
@@ -3889,6 +4010,8 @@ export class Game {
         lockHidden: el ? el.lockMarker.classList.contains('hidden') : true,
         leadHidden: el ? el.leadPip.classList.contains('hidden') : true,
         missileArcOpacity: el ? el.missileArc.getAttribute('opacity') : '0',
+        missileArcColor: el ? el.missileArc.getAttribute('stroke') : '',
+        missileArcAngle: this.missileArcAngle,
         heatRingOpacity: el ? el.heatRing.getAttribute('opacity') : '0',
         hitOpacity: el ? el.hitMarker.getAttribute('opacity') : '0',
       },

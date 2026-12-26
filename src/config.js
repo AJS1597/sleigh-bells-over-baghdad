@@ -277,6 +277,24 @@ export const ENEMIES = {
   },
 };
 
+// Homing missile seeker behavior. Missiles crash into buildings, the ground,
+// and tunnel walls. They lose the lock when the sleigh breaks line of sight,
+// out-turns the seeker, or flies low, then coast harmlessly and expire. The
+// missile warning arc turns gray and fades after a tracker is lost or destroyed.
+export const HOMING = {
+  hitRadius: 4.3,
+  groundY: 1.2,
+  collideDelay: 0.2,
+  lowAltY: 30,
+  lowAltTurn: 0.55,
+  coneLoss: 50 * Math.PI / 180,
+  coneTime: 0.35,
+  losInterval: 0.08,
+  losTime: 0.45,
+  lostCoast: 0.9,
+  arcFade: 0.9,
+};
+
 // Dogfight movement and attack behavior for air threats. These control how
 // fighters fly and aim and how drones dive only. Damage, hit points, spawn
 // counts, and projectile speed stay in ENEMIES above.
