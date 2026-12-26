@@ -13,6 +13,15 @@ export const FLAGS = {
         font-family="'Noto Sans Arabic','Droid Arabic Kufi','Arial',sans-serif" direction="rtl">الله أكبر</text>
     </svg>`,
   },
+  palestine: {
+    viewBox: '0 0 60 40',
+    svg: `<svg viewBox="0 0 60 40" role="img" aria-label="Flag of Palestine" preserveAspectRatio="none">
+      <rect width="60" height="13.34" fill="#000000"/>
+      <rect y="13.33" width="60" height="13.34" fill="#ffffff"/>
+      <rect y="26.66" width="60" height="13.34" fill="#007a3d"/>
+      <path d="M0 0 L24 20 L0 40 Z" fill="#ce1126"/>
+    </svg>`,
+  },
   israel: {
     viewBox: '0 0 60 40',
     svg: `<svg viewBox="0 0 60 40" role="img" aria-label="Flag of Israel" preserveAspectRatio="none">
@@ -38,6 +47,22 @@ export function drawFlagCanvas(canvas, kind) {
   const w = canvas.width;
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
+  if (kind === 'palestine') {
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, w, h / 3);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, h / 3, w, h / 3);
+    ctx.fillStyle = '#007a3d';
+    ctx.fillRect(0, (h * 2) / 3, w, h / 3);
+    ctx.fillStyle = '#ce1126';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(w * 0.4, h / 2);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fill();
+    return;
+  }
   if (kind === 'israel') {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, w, h);

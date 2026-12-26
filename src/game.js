@@ -926,7 +926,7 @@ export class Game {
     document.body.classList.add('playing');
     this.audio.setPaused(false);
     this.ui.hideMenus();
-    this.ui.setHudCity(this.city);
+    this.ui.setHudCity(this.hudBannerCity());
     this.ui.showHUD(true);
     this.refreshHUD(true);
     this.audio.playMusic(this.city.music, this.secretCarol && this.city.id === 'telAviv' ? 'carolOfTheBells' : null);
@@ -1207,7 +1207,7 @@ export class Game {
     this.particles = [];
     this.flashes = [];
 
-    this.ui.setHudCity(this.city);
+    this.ui.setHudCity(this.hudBannerCity());
     this.spawnInitialEnemies();
     this.updateCameraRig(0);
     if (this.rig) this.rig.setRudolphLight(this.rudolphLightOn, this.rudolphAlive);
@@ -1372,10 +1372,20 @@ export class Game {
     }
   }
 
+  hudBannerCity() {
+    const c = this.city;
+    if (c && c.id === 'telAviv') {
+      const exited = !!(this.cityWorld && this.cityWorld.tunnel && this.cityWorld.tunnel.exited);
+      return exited ? { ...c, flag: 'israel', name: 'Israel' } : { ...c, flag: 'palestine', name: 'Palestine' };
+    }
+    return c;
+  }
+
   onTunnelExit() {
     if (this.state !== 'playing') return;
     this.audio.uiClick();
     this.spawnFlash(this.player.pos.clone(), 0xffe7a0, 26, 0.5);
+    this.ui.setHudBanner(this.hudBannerCity());
     this.queueRadio('Final district. Watch for more threats.', 'medium');
     this.checkWaves();
   }

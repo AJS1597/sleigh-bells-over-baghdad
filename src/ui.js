@@ -390,9 +390,13 @@ export class UI {
     if (this._setTouchThrottle) this._setTouchThrottle(value, false);
   }
 
-  setHudCity(city) {
+  setHudBanner(city) {
     this.el.flag.innerHTML = flagSvg(city.flag, 'flag flag-hud');
     this.el.cityName.textContent = city.name;
+  }
+
+  setHudCity(city) {
+    this.setHudBanner(city);
     // A new city starts with a clean HUD cache so every value is written again.
     this.hudCache = {};
     this._hitTimer = 0;
