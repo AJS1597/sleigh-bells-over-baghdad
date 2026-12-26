@@ -13,11 +13,11 @@ A first-person 3D action game for the browser, built with Three.js. The player i
 In each city the player:
 
 - Delivers a present to every house by flying through a wide ring above it. Delivery is automatic. There is no drop key.
-- Transforms every threat by shooting it several times. Threats never explode into wreckage. They turn into Christmas cheer and stay in the world: jets become flying reindeer, RPG teams become candy-cane arches, mortar crews become snow machines, anti-air trucks become wind-up toy cannons, missile trucks become giant nutcrackers, drones become spinning tops, and Iron Dome batteries become giant snow globes.
+- May transform threats by shooting them several times. Transforming threats is optional for the win. Threats never explode into wreckage. They turn into Christmas cheer and stay in the world: jets become flying reindeer, RPG teams become candy-cane arches, mortar crews become snow machines, anti-air trucks become wind-up toy cannons, missile trucks become giant nutcrackers, drones become spinning tops, and Iron Dome batteries become giant snow globes.
 - Keeps the sleigh and its nine reindeer alive. Every reindeer has its own health. Lost reindeer reduce speed and steering for the rest of that city. Enemy fire also drains sleigh health.
 - In Tel Aviv, brings down three Iron Dome batteries, dodges or decoys their interceptors, flies a service tunnel to the final district, and delivers the last houses.
 
-Losing every reindeer, letting sleigh health reach zero, or touching the ground, a building, or the tunnel fails the city at once. A city is won when every present is delivered and every threat is transformed.
+Losing every reindeer, letting sleigh health reach zero, or touching the ground, a building, or the tunnel fails the city at once. A city is won when every present is delivered. Threats are optional.
 
 The tone is irreverent holiday action-comedy in the spirit of the source episode. Real countries and cities are named plainly. Iraq's flag marks the Iraq levels and Israel's flag marks Tel Aviv. No ethnic or national stereotypes. No civilians are shown or harmed. No gore.
 
@@ -35,8 +35,8 @@ Visual target for now: bright, uplifting, stylized low-poly placeholder art that
 | Flight | Pointer-lock mouse flight. The mouse banks and pitches. A and D move the rudder. W and S set throttle. |
 | Sleigh failure | Sleigh has health. It also fails when all nine reindeer are lost. Any contact with the ground, a building, or tunnel geometry fails the city at once. |
 | Reindeer | Eight classic reindeer plus Rudolph. Rudolph leads in the center as the nose and lights. Individual health. Roles differ. Lost reindeer return at the next city. |
-| Win rule | Deliver every present and transform every threat. Waves add fixed reinforcements. |
-| Delivery | Wide ring floats over each undelivered house. Pass through it at any speed to drop one present automatically. Presents are unlimited. |
+| Win rule | Deliver every present. Transforming threats is optional. Waves add fixed reinforcements. |
+| Delivery | Wide ring floats just above each undelivered house. Pass through it at any speed to drop one present automatically. Presents are unlimited. |
 | Blaster | One rapid candy-cane blaster. Unlimited ammo. Overheats. |
 | Rockets | Limited present rockets. Lock-on only. Fire with Space or right click. No lock, no launch. |
 | Countermeasure | Flare dust on Ctrl. |
@@ -47,7 +47,8 @@ Visual target for now: bright, uplifting, stylized low-poly placeholder art that
 | Iron Dome | Three batteries. Interceptors home on Santa. After all three batteries transform, the dome stops firing and a service tunnel opens to the final district. |
 | Tunnel | Service tunnel after the batteries. Wide entry, few gentle bends, tight exit doorway. Collision fails the city. |
 | City layout | Open district with fixed starting enemies plus scheduled waves. No respawn loops. |
-| City targets | Around 8 houses and 15–18 threats per city, 6–8 minutes. Tel Aviv is larger. |
+| City targets | 14 houses and 27–28 threats in Iraq, 16 houses and 33 threats in Tel Aviv, 6–8 minutes. Tel Aviv is larger. |
+| Sleighdar | Diegetic radar on the sleigh dash: a green scope in a silver compass bezel, sweep line, center sleigh marker, and present dots. Up is forward. No text or numbers. |
 | Flags | Iraq's flag appears in Baghdad and Fallujah. Israel's flag appears in Tel Aviv. Host buildings and enemy units in that city both carry the host flag. Red world markers and red squadron markings tell threats apart. |
 | Menus and saving | Linear campaign, saved in the browser. City select unlocks after the first win. |
 | Results | Three-star rating and numeric score based on reindeer kept, time, and accuracy. Best score and stars are saved. |
@@ -348,16 +349,16 @@ Blaster damage is 25. Rocket damage is 125. "Hits" means direct blaster hits unl
 
 | City | Houses | Total threats | Start | Wave 2 | Wave 3 | Final totals |
 | --- | --- | --- | --- | --- | --- | --- |
-| Baghdad | 8 | 16 | 4 RPG teams, 2 mortar crews, 2 drones, 3 fighters (11) | When 5 are transformed: 1 RPG team, 1 mortar crew, 3 fighters (5) | — | 6 fighters, 5 RPG teams, 3 mortar crews, 2 drones |
-| Fallujah | 8 | 18 | 4 RPG teams, 2 mortar crews, 1 drone, 2 anti-air trucks, 2 missile launchers, 3 fighters (14) | When 7 are transformed: 1 anti-air truck, 1 missile launcher, 2 fighters (4) | — | 5 fighters, 4 RPG teams, 2 mortar crews, 1 drone, 3 anti-air trucks, 3 missile launchers |
-| Tel Aviv | 10 | 20 | 3 Iron Dome batteries, 3 fighters, 2 RPG teams, 2 mortar crews, 1 drone, 1 anti-air truck, 1 missile launcher (13) | When 6 are transformed: 1 fighter, 1 RPG team, 1 mortar crew (3) | When Santa exits the tunnel: 2 fighters, 1 anti-air truck, 1 missile launcher (4) | 3 Iron Dome batteries, 6 fighters, 3 RPG teams, 3 mortar crews, 1 drone, 2 anti-air trucks, 2 missile launchers |
+| Baghdad | 14 | 27 | 6 RPG teams, 4 mortar crews, 2 drones, 5 fighters (17) | When 5 are transformed: 2 RPG teams, 2 mortar crews, 1 drone, 5 fighters (10) | — | 10 fighters, 8 RPG teams, 6 mortar crews, 3 drones |
+| Fallujah | 14 | 28 | 5 RPG teams, 3 mortar crews, 1 drone, 2 anti-air trucks, 2 missile launchers, 5 fighters (18) | When 7 are transformed: 2 RPG teams, 2 mortar crews, 1 drone, 5 fighters (10) | — | 10 fighters, 7 RPG teams, 5 mortar crews, 2 drones, 2 anti-air trucks, 2 missile launchers |
+| Tel Aviv | 16 | 33 | 3 Iron Dome batteries, 4 fighters, 3 RPG teams, 2 mortar crews, 1 drone, 2 anti-air trucks, 2 missile launchers (17) | When 6 are transformed: 4 fighters, 2 RPG teams, 2 mortar crews, 1 drone (9) | When Santa exits the tunnel: 3 fighters, 2 anti-air trucks, 2 missile launchers (7) | 3 Iron Dome batteries, 11 fighters, 7 RPG teams, 6 mortar crews, 2 drones, 4 anti-air trucks, 4 missile launchers |
 
 - In Tel Aviv, the tunnel only opens after all three batteries are transformed. Wave 3 cannot arrive before the tunnel exit, so it cannot block the tunnel.
-- A city is won when Presents delivered equals the city total, Threats transformed equals the city total, and no wave remains unspawned. At that point the HUD counts read 8/8 and 16/16, or 8/8 and 18/18, or 10/10 and 20/20.
+- A city is won when Presents delivered equals the city total. Threats and waves are optional and add score only. At the win the HUD Presents count reads 14/14, 14/14, or 16/16; threat counts read 27/27, 28/28, or 33/33 when every optional threat is transformed.
 
 ## 10. Delivery and houses
 
-- Each undelivered house has one wide horizontal ring floating above its roof, centered on the house. Ring inner radius is about 24 m (the full ring diameter is about 48 m). The ring plane sits 55–75 m above ground, always clear of buildings and cables.
+- Each undelivered house has one wide vertical ring floating just above its roof, centered on the house. Ring inner radius is about 24 m (the full ring diameter is about 48 m). The ring plane sits 16 m above the roof (about 23–26 m above ground), always clear of buildings and cables.
 - Rings are large, bright, and readable from 700 m. Each has a soft white-gold hoop, a short upward light shaft, and a small snowflake ornament that stays centered above the house. These are 3D scene effects, not HUD.
 - Passing through the ring's cylinder triggers delivery automatically. Trigger test: horizontal distance from house center is within the ring radius, and altitude is within ±12 m of the ring plane. Any throttle setting and any direction count, including diving through or climbing through. No key press.
 - Only one present drops per house. Each house has a 0.75 s re-arm so a single pass cannot double-count. A house cannot be undelivered.
@@ -366,13 +367,13 @@ Blaster damage is 25. Rocket damage is 125. "Hits" means direct blaster hits unl
 - HUD "Presents" count increases by one. At half delivered and at the last house, one short Elf Dispatch line may play if no higher-priority line is waiting.
 - City cheer progression: each delivery adds snow to nearby roofs, turns on more street lights, and adds snowflake density. Transformed threats also add a small cheer burst to the city. By the win, the whole city is softly snow-covered and lit.
 - Houses, rings, and presents cannot be damaged by anyone. No enemy enters a ring. Rings never overlap tall buildings.
-- In Tel Aviv, 6 houses sit in the main city and 4 sit in the final district beyond the tunnel. All 10 use the same ring rule.
+- In Tel Aviv, 10 houses sit in the main city and 6 sit in the final district beyond the tunnel. All 16 use the same ring rule.
 
 ## 11. Level design
 
 ### Shared city rules
 
-- Open district, free flight, roughly circular. Main city radius about 900 m. Buildings 12–75 m tall with a few landmarks up to 120 m. Ring planes sit at 55–75 m above ground.
+- Open district, free flight, roughly circular. Main city radius about 900 m. Buildings 12–75 m tall with a few landmarks up to 120 m. Ring planes sit about 16 m above their house roofs.
 - No civilians, no traffic that can be hit by the player, and no targets inside houses. Ground threats sit on rooftops, in sandbag posts, in parks, and in lots away from house rings.
 - Bright, stylized low-poly placeholder look: saturated dusk skies, warm terracotta or whitewashed blocks, palm trees with fairy lights, flat-shaded models, and strong silhouettes. Christmas reds, greens, golds, and warm whites increase as cheer spreads.
 - Every house has a simple low-poly body, roof, chimney, door, windows, and a rooftop or yard spot for the present. Host flag banners hang on civic buildings and bases.
@@ -386,7 +387,7 @@ Blaster damage is 25. Rocket damage is 125. "Hits" means direct blaster hits unl
 - Time of day: warm golden dusk. Palette: terracotta, sand, deep teal, gold, and holiday red and green.
 - Layout: a broad river curves through the city with two low bridges. Low-rise blocks, courtyards, date palms with fairy lights, a few modern towers, and a central plaza with a large Iraqi flag pole.
 - Landmarks: river bend with arched bridge, palm-lined corniche, a tall modern tower with a red beacon, and a civic square with flag banners.
-- 8 houses in four loose clusters. Their rings are visible from the river and from the city center.
+- 14 houses in loose clusters. Their rings are visible from the river and from the city center.
 - Enemies: fighters from the horizon, kamikaze drones from ahead of the sleigh, RPG teams on roofs near the river, mortar crews in two open lots. No missile launchers or anti-air trucks yet.
 - Tutorial touch: the first wave is gentle. Baghdad is where the player learns rings, blaster heat, part hits, and reindeer losses. No tutorial pop-ups. A single radio line at the start says "Rings drop presents by themselves. Keep an eye on the team bars." This is not repeated.
 
@@ -395,7 +396,7 @@ Blaster damage is 25. Rocket damage is 125. "Hits" means direct blaster hits unl
 - Time of day: orange-gold late afternoon turning to lit dusk. Palette: ochre, date-green, brick red, warm gold, and fairy lights.
 - Layout: lower and tighter than Baghdad. A river on one side, palm groves, low blocks, a highway overpass, a central roundabout with an Iraqi flag pole, warehouses, and open lots.
 - Landmarks: palm grove with hanging lights, highway bridge, big roundabout, water tower, warehouse row.
-- 8 houses in three clusters around the groves and roundabout.
+- 14 houses in clusters around the groves and roundabout.
 - Adds anti-air trucks on the ring roads and homing missile launchers parked in lots and by the bridge. Missile launchers are the main reason to learn flare dust. Radio introduces dust when the first missile launches.
 - More fighters arrive in wave 2. Ground fire is denser near the river corridor, leaving the palm groves as a quieter approach.
 
@@ -404,7 +405,7 @@ Blaster damage is 25. Rocket damage is 125. "Hits" means direct blaster hits unl
 - Time of day: blue-hour dusk with a bright peach horizon and warm city lights. Palette: white Bauhaus blocks, sea blue, sand, palm green, and vivid holiday lights.
 - Layout: white low-rise blocks with rounded balconies, a palm-lined seaside promenade, a beach edge, modern towers, a central boulevard, and a highway underpass at the city's far edge. Israeli flag banners mark civic buildings and the Iron Dome sites.
 - Landmarks: seafront promenade with lit palms, clusters of white rounded buildings, a tall glass tower, a central boulevard, a plaza with a large Israeli flag, and the Iron Dome battery sites on raised pads.
-- 6 houses in the main city. Their rings are spread from the seafront to the central blocks.
+- 10 houses in the main city and 6 in the final district. Their rings are spread from the seafront to the central blocks and beyond the tunnel.
 - Iron Dome: three batteries at fixed sites around the city, each with a red beacon and a giant translucent dome shimmer that arches over the city while any battery is live. The domes are visual only; the player can fly through the shimmer. Interceptors do the real work.
 - While the dome is live, a green world marker appears only after all three batteries transform. The entrance is a gated service tunnel portal at the far highway edge, marked by a large green chevron and a lit archway. Until then it is closed and dark.
 - Tunnel and final district are described below.
@@ -416,7 +417,7 @@ Blaster damage is 25. Rocket damage is 125. "Hits" means direct blaster hits unl
 - Each transformed battery plays a burst of snow and bells and becomes a giant snow globe at its site. Its dome shimmer collapses into snowfall.
 - When all three batteries are transformed, the city dome shatters into an aurora of snow, no new interceptors launch, and the tunnel gate opens. Interceptors already in flight stay dangerous until they expire, are shot, decoyed, or hit.
 - The tunnel is flyable in both directions. This prevents a softlock if any main-city house is still undelivered when the player enters.
-- The final district holds 4 houses. Wave 3 enters when Santa first exits the tunnel. The city win check includes those 4 houses and Wave 3.
+- The final district holds 6 houses. Wave 3 enters when Santa first exits the tunnel. The city win check includes those 6 houses; Wave 3 is optional.
 - No new enemies spawn inside the tunnel.
 
 ### Tunnel
@@ -427,7 +428,7 @@ Blaster damage is 25. Rocket damage is 125. "Hits" means direct blaster hits unl
 - Approach markers: green arch lights at the mouth and through the center line, red lights on pipes and ribs. At the tight exit, a bright white-gold frame shows the doorway.
 - Collision: any contact with tunnel wall, floor, ceiling, or obstacle fails the city with "Crashed in the tunnel." No bounce, no damage model.
 - Speeds: the tunnel is flyable at cruise throttle. Slower throttle helps line up the exit door.
-- Leaving the exit opens into the final district: a compact neighborhood of 4 houses with rings, warm street lights, and a view back toward the city glow.
+- Leaving the exit opens into the final district: a compact neighborhood of 6 houses with rings, warm street lights, and a view back toward the city glow.
 - Radio on opening: "All three batteries are down. The tunnel is open." Radio at exit: "Final district. Four houses left." Adjust the second line to actual presents remaining if different, or skip it if all four are already delivered somehow (not possible before exit).
 
 ## 12. Score, stars, and results
@@ -671,6 +672,13 @@ Bottom-center group: sleigh resources.
 - No blaster ammo count because ammo is unlimited. Heat is shown on the reticle.
 - No warnings written here; low health is shown by the bar color, hits by the shake and flash, and overheat by the reticle ring.
 
+Sleighdar:
+
+- A small diegetic radar on the sleigh dash, visible in Reins view. It is a little green circle in a silver compass bezel, with no text, numbers, or HUD styling.
+- A sweep line circles the scope. A small sleigh marker sits in the center. Undelivered presents show as small present dots around it.
+- The radar turns with the sleigh: up is the player's forward, and dots move around the scope as the player turns. Dot distance is scaled to a fixed radar range, with far dots held on the rim.
+- Dot brightness follows the sweep line: dots brighten as the sweep passes and fade until the next pass, giving direction and rough distance. Delivered presents disappear at once.
+
 Radio subtitle:
 
 - One line, centered horizontally, sitting above the sleigh resource group with a clear gap. Plain text, no speaker name, no icon. Types on with the gibberish voice and fades after its hold time.
@@ -714,9 +722,9 @@ Touch HUD (coarse-pointer devices only):
 
 - Visual anchor: a large flag of the host country at the top of the content group, with the city name in large plain text beneath it.
 - Objective copy, one plain sentence or up to three short sentences:
-  - Baghdad: "Deliver 8 presents and transform all 16 threats."
-  - Fallujah: "Deliver 8 presents and transform all 18 threats."
-  - Tel Aviv: "Deliver 10 presents and transform all 20 threats. Bring down all three Iron Dome batteries and fly the tunnel."
+  - Baghdad: "Deliver all 14 presents."
+  - Fallujah: "Deliver all 14 presents."
+  - Tel Aviv: "Deliver all 16 presents. Bring down all three Iron Dome batteries and fly the tunnel."
 - Controls block directly below the objective with a modest gap, two lines, same size as body text:
   - "Mouse: bank and pitch. W and S: throttle. A and D: rudder."
   - "Left click: blaster. Space: rocket. Ctrl: flare dust. V: view."
@@ -870,13 +878,14 @@ A build is complete when all of the following are true in a desktop browser:
 - Fighters have separate wing, engine, tail, and hull health. Crippling any wing, engine, or tail transforms the fighter at once. Hull at 0 also transforms it. Blaster hits require multiple hits; rockets transform per the damage table.
 - Every other threat takes multiple hits. Destroying a weapon part stops that weapon from firing. Ground units still need hull at 0 to transform, except Iron Dome batteries where both pods at 0 transforms the battery.
 - Every transformation lands on the specified Christmas object, removes the red marker, increments Threats, and leaves the object in the world for the rest of the city. No wreckage, no gore.
-- Wave totals and triggers match the city tables. Threats count includes every threat type but not interceptors. A city cannot be won before all waves have spawned and transformed.
+- Wave totals and triggers match the city tables. Threats count includes every threat type but not interceptors. Threats and waves are optional for the win and add score only.
 
 **Delivery and cities**
 
-- Each undelivered house has a wide visible ring. Flying through its trigger volume drops one present automatically, increments Presents once, lights and snows the house, and removes the ring.
+- Each undelivered house has a wide visible ring just above its roof. Flying through its trigger volume drops one present automatically, increments Presents once, lights and snows the house, and removes the ring.
 - Presents are unlimited. No delivery key exists.
-- Baghdad has 8 houses and 16 threats; Fallujah has 8 houses and 18 threats; Tel Aviv has 10 houses and 20 threats. Cities start with the listed enemies and add the listed waves.
+- The sleighdar on the dash shows all undelivered presents relative to the sleigh (up is forward), lights dots as the sweep passes, and drops delivered presents.
+- Baghdad has 14 houses and 27 threats; Fallujah has 14 houses and 28 threats; Tel Aviv has 16 houses and 33 threats. Cities start with the listed enemies and add the listed waves. Delivering every present wins the city even while enemies remain.
 - Baghdad and Fallujah display Iraq's flag; Tel Aviv displays Israel's flag. Enemy units in each city carry the host flag plus red checker bands and red world markers.
 
 **Iron Dome and tunnel**
@@ -884,7 +893,7 @@ A build is complete when all of the following are true in a desktop browser:
 - Tel Aviv has three Iron Dome batteries, each firing homing interceptors from live pods. Interceptors home, can be decoyed by dust, can be shot down for a star-and-snow effect, and deal the listed damage on hit. Global cap is 3 in flight.
 - Transforming all three batteries stops new interceptors, ends the dome visual with an aurora/snowfall, and opens the tunnel gate. Interceptors already flying remain active until spent.
 - The tunnel is flyable both ways, has a wide entry, gentle bends, and a tight exit doorway. Any contact fails the city with "Crashed in the tunnel."
-- Exiting the tunnel into the final district spawns Wave 3. The final district holds 4 houses. All 10 houses and 20 threats are required for the win, including Wave 3.
+- Exiting the tunnel into the final district spawns Wave 3. The final district holds 6 houses. All 16 houses are required for the win; threats and Wave 3 are optional.
 - Winning Tel Aviv starts the five-second victory flight with snow, glowing snow globes, flying reindeer, bells, and no HUD, then opens the result screen.
 
 **Audio and radio**
@@ -896,7 +905,7 @@ A build is complete when all of the following are true in a desktop browser:
 **UI rules**
 
 - Every HUD and menu screen follows the binding rules: minimal text, one term per concept, no all-caps, no zero-padded numbers, no eyebrow labels, no slogans or cute headings, one filled primary button per screen, full-row clickable menu rows with a visible pre-hover cue, no nested modals, no nested borders, no colored side borders, no UI glows, gradients, pulsing dots, or decorative icons, and no font-weight change on selection.
-- No low-value HUD data: no timer, score, battery count, enemy health bars, kill feed, minimap, or FPS counter during flight.
+- No low-value HUD data: no timer, score, battery count, enemy health bars, kill feed, minimap, or FPS counter during flight. The sleighdar is a 3D diegetic dash radar, not a HUD minimap.
 - Tooltips hold secondary explanations such as score breakdown and settings descriptions. The HUD holds only actionable facts.
 - A final pass removes unused UI components, dead selectors, obsolete state, and leftover placeholder copy.
 

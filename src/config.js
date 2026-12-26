@@ -342,15 +342,15 @@ export const CITIES = {
     country: 'Iraq',
     flag: 'iraq',
     index: 0,
-    houses: 8,
-    threats: 16,
+    houses: 14,
+    threats: 27,
     parTime: 360,
     stars2: 4500,
     stars3: 6200,
-    objective: 'Deliver 8 presents and transform all 16 threats.',
-    initial: { fighter: 3, rpg: 4, mortar: 2, drone: 2 },
+    objective: 'Deliver all 14 presents.',
+    initial: { fighter: 5, rpg: 6, mortar: 4, drone: 2 },
     waves: [
-      { when: 'transformed', trigger: 5, units: { fighter: 3, rpg: 1, mortar: 1 }, radio: 'More threats inbound.' },
+      { when: 'transformed', trigger: 5, units: { fighter: 5, rpg: 2, mortar: 2, drone: 1 }, radio: 'More threats inbound.' },
     ],
     music: 'baghdad',
     startRadio: 'Rings drop presents by themselves. Keep an eye on the team bars.',
@@ -362,15 +362,15 @@ export const CITIES = {
     country: 'Iraq',
     flag: 'iraq',
     index: 1,
-    houses: 8,
-    threats: 18,
+    houses: 14,
+    threats: 28,
     parTime: 420,
     stars2: 4800,
     stars3: 6500,
-    objective: 'Deliver 8 presents and transform all 18 threats.',
-    initial: { fighter: 3, rpg: 4, mortar: 2, drone: 1, aa: 2, missile: 2 },
+    objective: 'Deliver all 14 presents.',
+    initial: { fighter: 5, rpg: 5, mortar: 3, drone: 1, aa: 2, missile: 2 },
     waves: [
-      { when: 'transformed', trigger: 7, units: { fighter: 2, aa: 1, missile: 1 }, radio: 'More threats inbound.' },
+      { when: 'transformed', trigger: 7, units: { fighter: 5, rpg: 2, mortar: 2, drone: 1 }, radio: 'More threats inbound.' },
     ],
     music: 'fallujah',
     startRadio: '',
@@ -382,16 +382,16 @@ export const CITIES = {
     country: 'Israel',
     flag: 'israel',
     index: 2,
-    houses: 10,
-    threats: 20,
+    houses: 16,
+    threats: 33,
     parTime: 600,
     stars2: 5300,
     stars3: 7200,
-    objective: 'Deliver 10 presents and transform all 20 threats. Bring down all three Iron Dome batteries and fly the tunnel.',
-    initial: { battery: 3, fighter: 3, rpg: 2, mortar: 2, drone: 1, aa: 1, missile: 1 },
+    objective: 'Deliver all 16 presents. Bring down all three Iron Dome batteries and fly the tunnel.',
+    initial: { battery: 3, fighter: 4, rpg: 3, mortar: 2, drone: 1, aa: 2, missile: 2 },
     waves: [
-      { when: 'transformed', trigger: 6, units: { fighter: 1, rpg: 1, mortar: 1 }, radio: 'More threats inbound.' },
-      { when: 'tunnelExit', units: { fighter: 2, aa: 1, missile: 1 }, radio: 'More threats inbound.' },
+      { when: 'transformed', trigger: 6, units: { fighter: 4, rpg: 2, mortar: 2, drone: 1 }, radio: 'More threats inbound.' },
+      { when: 'tunnelExit', units: { fighter: 3, aa: 2, missile: 2 }, radio: 'More threats inbound.' },
     ],
     music: 'telAvivDome',
     startRadio: '',
@@ -415,6 +415,13 @@ export const RADIO = {
   telAvivWin: 'Tel Aviv is clear. Take a lap.',
   northPole: 'Launching from the North Pole. Mind the elves.',
   tunnelOpen: 'All three batteries are down. The tunnel is open.',
+};
+
+// Diegetic radar on the sleigh dash. The sweep rotates clockwise; present
+// dots light up as the sweep passes them and fade until the next pass.
+export const SLEIGHDAR = {
+  range: 460,
+  sweepRate: 2.1,
 };
 
 export const SETTINGS_DEFAULTS = { volume: 70, sensitivity: 1.0, invertY: false };

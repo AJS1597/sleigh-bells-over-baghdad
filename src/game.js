@@ -1211,6 +1211,7 @@ export class Game {
     this.spawnInitialEnemies();
     this.updateCameraRig(0);
     if (this.rig) this.rig.setRudolphLight(this.rudolphLightOn, this.rudolphAlive);
+    if (this.rig && this.rig.radar) this.rig.radar.update(this.cityWorld.houses, this.player.pos.x, this.player.pos.z, this.player.yaw, 0);
     this.updateReindeerWorld();
     this.refreshHUD(true);
     this.ui.showHUD(false);
@@ -2224,9 +2225,7 @@ export class Game {
 
   checkWin() {
     if (this.state !== 'playing' || !this.city) return;
-    if (this.stats.presents >= this.city.houses && this.stats.threatsTransformed >= this.city.threats && this.waves.every((w) => w.spawned)) {
-      this.winCity();
-    }
+    if (this.stats.presents >= this.city.houses) this.winCity();
   }
 
   clearCombatProjectiles() {
@@ -3630,6 +3629,10 @@ export class Game {
     const speed01 = clamp(this.player.speed / FLIGHT.maxSpeed, 0, 1);
     this.rig.animate(this.time, speed01, this.aliveMap(), this.hurtMap());
     this.rig.setRudolphLight(this.rudolphLightOn, this.rudolphAlive);
+    if (this.rig.radar) {
+      const houses = this.cityWorld ? this.cityWorld.houses : null;
+      this.rig.radar.update(houses, this.player.pos.x, this.player.pos.z, this.player.yaw, dt);
+    }
   }
 
   updateMenuCamera(dt) {
@@ -3999,6 +4002,7 @@ export class Game {
         parts: Object.fromEntries(Object.entries(e.parts).map(([k, v]) => [k, v.hp])),
       })),
       transformedEnemyIds: this.enemies.filter((e) => e.transformed).map((e) => e.id),
+      radar: this.rig && this.rig.radar ? this.rig.radar.debug() : null,
       homing: this.homing.map((h) => ({ kind: h.kind, ownerId: h.ownerId, alive: h.alive, decoyed: h.decoyed, lost: !!h.lost, x: h.pos.x, y: h.pos.y, z: h.pos.z, life: h.life, hp: h.hp })),
       enemyShots: this.enemyShots ? this.enemyShots.length : 0,
       rockets: this.rockets.map((r) => ({ target: r.target.kind, life: r.life, x: r.pos.x, y: r.pos.y, z: r.pos.z })),

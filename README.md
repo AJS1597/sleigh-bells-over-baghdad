@@ -1,6 +1,6 @@
 # Sleigh Bells Over Baghdad
 
-A first-person browser game built with Three.js. Fly Santa's sleigh from the North Pole across the Bifrost to Baghdad, Fallujah, and Tel Aviv. Deliver presents through glowing rings, shoot down threats, and turn every threat into Christmas cheer instead of wreckage.
+A first-person browser game built with Three.js. Fly Santa's sleigh from the North Pole across the Bifrost to Baghdad, Fallujah, and Tel Aviv. Deliver presents through glowing rings to win each city, and transform threats into Christmas cheer instead of wreckage.
 
 ## Play
 
@@ -12,8 +12,9 @@ Desktop browsers with a mouse and keyboard are the primary target. Touch control
 
 ## How it works
 
-- **Campaign:** Baghdad (8 houses, 16 threats) → Fallujah (8 houses, 18 threats) → Tel Aviv (10 houses, 20 threats). Winning a city unlocks the next one, and progress is saved in the browser.
-- **Delivery:** Each undelivered house has a wide vertical ring above it. The ring always turns its glowing face to the player. Fly through the ring to drop a present automatically. Presents are unlimited.
+- **Campaign:** Baghdad (14 houses, 27 threats) → Fallujah (14 houses, 28 threats) → Tel Aviv (16 houses, 33 threats). Delivering every present wins the city; transforming threats is optional. Winning a city unlocks the next one, and progress is saved in the browser.
+- **Delivery:** Each undelivered house has a wide vertical ring just above its roof. The ring always turns its glowing face to the player. Fly through the ring to drop a present automatically. Presents are unlimited.
+- **Sleighdar:** A small diegetic radar sits on the sleigh dash: a green scope in a silver compass bezel, with a rotating sweep line and present dots around a center sleigh marker. Up is your forward. Dots brighten as the sweep passes and fade until the next pass, and delivered presents disappear. It uses no text or numbers.
 - **Threats:** Fighters, RPG teams, mortar crews, drones, anti-air guns, missile trucks, and Iron Dome batteries take multiple hits. Drones have no guns: they fly slower, dive at a living reindeer, and turn into spinning tops on impact. A drone that hits the sleigh or the ground also turns into a spinning top and always counts toward the Threat total. Transformed threats become Christmas objects and release a pickup that restores 15 sleigh health and adds 1 flare dust.
 - **Reindeer:** All nine reindeer have individual health. Losing one removes it from the formation, lowers speed or steering for the rest of the city, and marks its HUD row "Lost." Eight reindeer fly in a 2 by 4 grid behind Rudolph, the front-center lead. Rudolph's nose and light are brighter; losing him also reduces lock-on range, cone, and speed.
 - **Night and fog:** Cities are moonlit and hazy. Fog banks drift over parts of the map. Rudolph's light (H) clears the fog where you fly and lights the way ahead.

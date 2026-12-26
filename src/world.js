@@ -679,6 +679,8 @@ export const CITY_LAYOUTS = {
     houseSites: [
       { x: -500, z: 390, rot: 1 }, { x: -260, z: 500, rot: 0 }, { x: 250, z: 450, rot: 3 }, { x: 520, z: 300, rot: 2 },
       { x: 560, z: -320, rot: 0 }, { x: 260, z: -500, rot: 1 }, { x: -300, z: -520, rot: 3 }, { x: -560, z: -280, rot: 2 },
+      { x: -680, z: 150, rot: 0 }, { x: -100, z: 620, rot: 2 }, { x: 480, z: 540, rot: 1 }, { x: 700, z: 70, rot: 3 },
+      { x: 520, z: -560, rot: 0 }, { x: -40, z: -620, rot: 1 },
     ],
     groundSlots: [
       { type: 'rpg', x: -320, z: 260, rot: 0.7 },
@@ -689,6 +691,12 @@ export const CITY_LAYOUTS = {
       { type: 'mortar', x: 420, z: -430, rot: 1.8 },
       { type: 'rpg', x: -590, z: -440, rot: 0.9 },
       { type: 'mortar', x: 640, z: 170, rot: -0.8 },
+      { type: 'rpg', x: 680, z: 450, rot: 1.2 },
+      { type: 'rpg', x: -140, z: -340, rot: 2.0 },
+      { type: 'rpg', x: 350, z: -680, rot: 0.4 },
+      { type: 'mortar', x: -360, z: 90, rot: 0.6 },
+      { type: 'mortar', x: 420, z: 120, rot: 1.6 },
+      { type: 'mortar', x: -760, z: 180, rot: 0.2 },
     ],
   },
   fallujah: {
@@ -713,6 +721,8 @@ export const CITY_LAYOUTS = {
     houseSites: [
       { x: -440, z: 270, rot: 1 }, { x: -250, z: 450, rot: 0 }, { x: 200, z: 390, rot: 3 }, { x: 360, z: 200, rot: 2 },
       { x: 330, z: -290, rot: 0 }, { x: 150, z: -540, rot: 1 }, { x: -270, z: -500, rot: 3 }, { x: -570, z: -130, rot: 2 },
+      { x: -680, z: 220, rot: 0 }, { x: -40, z: 620, rot: 2 }, { x: 480, z: 540, rot: 1 }, { x: 620, z: 20, rot: 3 },
+      { x: 560, z: -520, rot: 0 }, { x: -60, z: -660, rot: 1 },
     ],
     groundSlots: [
       { type: 'rpg', x: -590, z: -380, rot: 0.8 },
@@ -727,6 +737,12 @@ export const CITY_LAYOUTS = {
       { type: 'missile', x: 430, z: 90, rot: 2.4 },
       { type: 'aa', x: 300, z: -160, rot: -0.2, ax: 0.7, az: 0.7 },
       { type: 'missile', x: -640, z: -540, rot: 0.9 },
+      { type: 'rpg', x: -420, z: 120, rot: 0.4 },
+      { type: 'rpg', x: 100, z: 540, rot: 1.4 },
+      { type: 'rpg', x: 520, z: -560, rot: 2.2 },
+      { type: 'mortar', x: -620, z: -230, rot: 0.8 },
+      { type: 'mortar', x: -20, z: -690, rot: 1.8 },
+      { type: 'mortar', x: 620, z: 200, rot: 0.3 },
     ],
   },
   telAviv: {
@@ -739,7 +755,10 @@ export const CITY_LAYOUTS = {
     houseSites: [
       { x: -520, z: 300, rot: 1, final: false }, { x: -280, z: 480, rot: 0, final: false }, { x: 120, z: 420, rot: 3, final: false },
       { x: 420, z: 280, rot: 2, final: false }, { x: -380, z: -260, rot: 0, final: false }, { x: 220, z: -420, rot: 1, final: false },
+      { x: -680, z: 200, rot: 3, final: false }, { x: -60, z: 620, rot: 1, final: false }, { x: 480, z: 540, rot: 0, final: false },
+      { x: 620, z: 20, rot: 2, final: false },
       { x: 1620, z: 170, rot: 2, final: true }, { x: 1650, z: -160, rot: 0, final: true }, { x: 1920, z: 180, rot: 1, final: true }, { x: 1960, z: -130, rot: 3, final: true },
+      { x: 1720, z: 310, rot: 0, final: true }, { x: 1800, z: -320, rot: 2, final: true },
     ],
     landmarksMain: [
       { type: 'tower', x: 130, z: -160, w: 20, d: 20, h: 98, color: 0x2f6f8f, shape: 'round' },
@@ -762,6 +781,13 @@ export const CITY_LAYOUTS = {
       { type: 'mortar', x: -600, z: 40, rot: 0.2 },
       { type: 'aa', x: 1670, z: -260, rot: 0.3, ax: 0.7, az: 0.7 },
       { type: 'missile', x: 1850, z: 270, rot: 2.1 },
+      { type: 'rpg', x: -660, z: -160, rot: 1.2 },
+      { type: 'rpg', x: 140, z: 560, rot: 2.4 },
+      { type: 'mortar', x: 300, z: -560, rot: 0.8 },
+      { type: 'aa', x: -200, z: 560, rot: 0.5, ax: 0.6, az: 0.8 },
+      { type: 'aa', x: 1480, z: 300, rot: 1.6, ax: 0.8, az: 0.6 },
+      { type: 'missile', x: -260, z: -600, rot: 0.1 },
+      { type: 'missile', x: 1720, z: -380, rot: 2.7 },
     ],
     tunnel: {
       controls: [[840, 0], [960, 0], [1070, -18], [1190, 14], [1310, 0], [1410, 0]],
@@ -1476,12 +1502,12 @@ export function buildCity(scene, renderer, cityId) {
   }
   createPalms(root, palmSpots);
 
-  // Houses and delivery rings
+  // Houses and delivery rings. Rings sit just above each roof.
   const houses = [];
-  const ringY = 66;
   layout.houseSites.forEach((site, i) => {
     const model = createHouseModel({ palette: layout.palette, flag: layout.flag, variant: i + (site.final ? 2 : 0) });
     const rotY = (site.rot || 0) * Math.PI / 2;
+    const ringY = model.height + 16;
     model.group.position.set(site.x, 0, site.z);
     model.group.rotation.y = rotY;
     root.add(model.group);

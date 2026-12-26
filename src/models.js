@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { REINDEER, drawFlagCanvas } from './config.js';
+import { REINDEER, drawFlagCanvas, SLEIGHDAR } from './config.js';
 import { PBR_PROFILES, getPbrMaps, waterMaps } from './render.js';
 
 // ---------------------------------------------------------------------------
@@ -411,7 +411,7 @@ export function createPlayerRig() {
   // Dash and nose panel (camera sits above and inside, looking over it)
   addBox(sleigh, 2.36, 1.0, 0.22, red, 0, -1.58, -4.85, 0, -0.16, 0);
   addBox(sleigh, 2.48, 0.13, 0.28, gold, 0, -1.02, -4.78, 0, -0.16, 0);
-  addBox(sleigh, 0.82, 0.58, 0.08, deepRed, 0, -1.56, -4.99, 0, -0.16, 0);
+  addBox(sleigh, 1.16, 0.88, 0.06, deepRed, 0, -1.52, -4.71, 0, -0.16, 0);
   // Santa's coat hem at the bottom edge for a body anchor
   addBox(sleigh, 2.2, 1.15, 1.4, red, 0, -2.05, -1.0);
   addBox(sleigh, 2.24, 0.2, 1.45, whiteFur, 0, -1.48, -1.05);
@@ -469,6 +469,201 @@ export function createPlayerRig() {
     addCylinder(sleigh, 0.025, 0.025, 0.28, 4, dark, x, -0.58, -5.35, 0.12, 0, 0);
     addSphere(sleigh, 0.15, basic(0xffd166), x, -0.76, -5.35, 1, 1.08, 1, 7);
   }
+
+  // Sleighdar: a little green radar in a silver compass bezel on the dash.
+  const radarCanvas = document.createElement('canvas');
+  radarCanvas.width = 256;
+  radarCanvas.height = 256;
+  const radarCtx = radarCanvas.getContext('2d');
+  const radarTexture = new THREE.CanvasTexture(radarCanvas);
+  radarTexture.colorSpace = THREE.SRGBColorSpace;
+  const radarGroup = new THREE.Group();
+  radarGroup.position.set(0, -1.52, -4.66);
+  radarGroup.rotation.set(-0.31, 0, 0);
+  const silverMat = lambert(0xc9ced8, { kind: 'metal' });
+  const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.06, 32), silverMat);
+  bezel.rotation.x = Math.PI / 2;
+  bezel.position.z = -0.02;
+  radarGroup.add(bezel);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.034, 8, 36), silverMat);
+  rim.position.z = 0.03;
+  radarGroup.add(rim);
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2;
+    addSphere(radarGroup, 0.034, silverMat, Math.sin(a) * 0.35, Math.cos(a) * 0.35, 0.055, 1, 1, 1, 6);
+  }
+  const radarMat = new THREE.MeshBasicMaterial({ map: radarTexture, transparent: true, toneMapped: false, depthWrite: false });
+  const radarFace = new THREE.Mesh(new THREE.CircleGeometry(0.335, 40), radarMat);
+  radarFace.position.z = 0.022;
+  radarGroup.add(radarFace);
+  sleigh.add(radarGroup);
+
+  const radarState = { sweep: 0, dots: [], houses: null, x: 0, z: 0, yaw: 0 };
+  const TWO_PI = Math.PI * 2;
+
+  function drawRadar(dt = 0) {
+    radarState.sweep = (radarState.sweep + dt * SLEIGHDAR.sweepRate) % TWO_PI;
+    const ctx = radarCtx;
+    const S = 256, c = S / 2;
+    ctx.clearRect(0, 0, S, S);
+    // Silver compass rim with tick marks.
+    const rimGrad = ctx.createLinearGradient(0, 0, S, S);
+    rimGrad.addColorStop(0, '#f2f5f8');
+    rimGrad.addColorStop(0.45, '#98a1ab');
+    rimGrad.addColorStop(0.7, '#d9dfe6');
+    rimGrad.addColorStop(1, '#7b8590');
+    ctx.beginPath();
+    ctx.arc(c, c, 124, 0, TWO_PI);
+    ctx.fillStyle = rimGrad;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(30,38,44,0.75)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 36; i++) {
+      const a = i * Math.PI / 18;
+      const big = i % 9 === 0;
+      const r0 = big ? 107 : 113, r1 = 122;
+      ctx.beginPath();
+      ctx.moveTo(c + Math.sin(a) * r0, c - Math.cos(a) * r0);
+      ctx.lineTo(c + Math.sin(a) * r1, c - Math.cos(a) * r1);
+      ctx.stroke();
+    }
+    // Green scope face.
+    const R = 102;
+    const screenGrad = ctx.createRadialGradient(c, c, 8, c, c, R);
+    screenGrad.addColorStop(0, '#1f7a48');
+    screenGrad.addColorStop(0.65, '#0f5a34');
+    screenGrad.addColorStop(1, '#063a21');
+    ctx.beginPath();
+    ctx.arc(c, c, R, 0, TWO_PI);
+    ctx.fillStyle = screenGrad;
+    ctx.fill();
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(c, c, R, 0, TWO_PI);
+    ctx.clip();
+    // Range rings and crosshair.
+    ctx.strokeStyle = 'rgba(130,255,175,0.22)';
+    ctx.lineWidth = 1.5;
+    for (const rr of [R * 0.33, R * 0.66]) {
+      ctx.beginPath();
+      ctx.arc(c, c, rr, 0, TWO_PI);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(c, c - R); ctx.lineTo(c, c + R);
+    ctx.moveTo(c - R, c); ctx.lineTo(c + R, c);
+    ctx.stroke();
+    // Sweep wedge fading behind the sweep line.
+    const sweep = radarState.sweep;
+    const trail = 1.35;
+    const conic = ctx.createConicGradient(sweep - Math.PI / 2 - trail, c, c);
+    const trailF = trail / TWO_PI;
+    conic.addColorStop(0, 'rgba(120,255,170,0)');
+    conic.addColorStop(Math.max(0.001, trailF - 0.001), 'rgba(150,255,190,0.36)');
+    conic.addColorStop(Math.min(0.999, trailF + 0.001), 'rgba(120,255,170,0)');
+    conic.addColorStop(1, 'rgba(120,255,170,0)');
+    ctx.fillStyle = conic;
+    ctx.beginPath();
+    ctx.arc(c, c, R, 0, TWO_PI);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(195,255,220,0.92)';
+    ctx.lineWidth = 3;
+    ctx.shadowColor = 'rgba(150,255,190,0.9)';
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.moveTo(c, c);
+    ctx.lineTo(c + Math.sin(sweep) * R, c - Math.cos(sweep) * R);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    // Present markers: up is the player's forward. Brightness follows the sweep.
+    const houses = radarState.houses;
+    const dots = [];
+    if (houses && houses.length) {
+      const { x: px, z: pz, yaw } = radarState;
+      const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+      const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      for (const h of houses) {
+        if (h.delivered) continue;
+        const dx = h.x - px, dz = h.z - pz;
+        const fwd = dx * fx + dz * fz;
+        const right = dx * rx + dz * rz;
+        const dist = Math.hypot(dx, dz);
+        const ang = Math.atan2(right, fwd);
+        const frac = Math.min(1, dist / SLEIGHDAR.range);
+        const rr = frac * R * 0.9;
+        const sx = c + Math.sin(ang) * rr;
+        const sy = c - Math.cos(ang) * rr;
+        let diff = (sweep - ang) % TWO_PI;
+        if (diff < 0) diff += TWO_PI;
+        const glow = Math.max(0, 1 - diff / TWO_PI);
+        const alpha = 0.45 + 0.55 * Math.pow(glow, 2.0);
+        const sz = 6.4 + glow * 2.4 - frac * 1.6;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(sx, sy);
+        ctx.shadowColor = 'rgba(180,255,195,0.95)';
+        ctx.shadowBlur = 4 + glow * 9;
+        ctx.fillStyle = '#ffe38f';
+        ctx.fillRect(-sz / 2, -sz / 2, sz, sz);
+        ctx.fillStyle = '#ff7360';
+        ctx.fillRect(-sz / 5, -sz / 2, sz * 0.4, sz);
+        ctx.fillRect(-sz / 2, -sz / 5, sz, sz * 0.4);
+        ctx.restore();
+        dots.push({ x: h.x, z: h.z, sx, sy, angle: ang, dist, glow, alpha, onRim: dist > SLEIGHDAR.range });
+      }
+    }
+    radarState.dots = dots;
+    // Center sleigh marker with a tiny Rudolph nose ahead of it.
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.beginPath();
+    ctx.arc(c, c, 17, 0, TWO_PI);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.ellipse(c, c - 9, 3.4, 5, 0, 0, TWO_PI);
+    ctx.fill();
+    ctx.fillStyle = '#ff5a4f';
+    ctx.beginPath();
+    ctx.arc(c, c - 14, 2.4, 0, TWO_PI);
+    ctx.fill();
+    ctx.fillStyle = '#ffd76a';
+    ctx.beginPath();
+    ctx.ellipse(c, c + 2, 4.2, 6.6, 0, 0, TWO_PI);
+    ctx.fill();
+    ctx.fillStyle = '#c1121f';
+    ctx.beginPath();
+    ctx.ellipse(c, c + 2, 2.4, 3.8, 0, 0, TWO_PI);
+    ctx.fill();
+    ctx.strokeStyle = '#fff6dc';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(c - 4.6, c - 3); ctx.lineTo(c - 4.6, c + 7);
+    ctx.moveTo(c + 4.6, c - 3); ctx.lineTo(c + 4.6, c + 7);
+    ctx.stroke();
+    ctx.restore();
+    // Tiny compass notch at the top of the rim.
+    ctx.fillStyle = '#2b3238';
+    ctx.beginPath();
+    ctx.moveTo(c, 2); ctx.lineTo(c - 6, 14); ctx.lineTo(c + 6, 14);
+    ctx.closePath();
+    ctx.fill();
+  }
+  drawRadar(0);
+
+  const radar = {
+    canvas: radarCanvas, ctx: radarCtx, texture: radarTexture, mesh: radarFace, state: radarState,
+    update(houses, x, z, yaw, dt = 0) {
+      radarState.houses = houses;
+      radarState.x = x;
+      radarState.z = z;
+      radarState.yaw = yaw;
+      drawRadar(dt);
+      radarTexture.needsUpdate = true;
+    },
+    debug() {
+      return { sweep: radarState.sweep, range: SLEIGHDAR.range, dots: radarState.dots.map((d) => ({ ...d })) };
+    },
+  };
 
   // Candy-striped blaster at lower right
   const blaster = new THREE.Group();
@@ -609,6 +804,7 @@ export function createPlayerRig() {
     muzzle,
     muzzleFlash,
     beam,
+    radar,
     refreshReins,
     setView,
     setRudolphLight,
