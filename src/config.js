@@ -212,6 +212,7 @@ export const ENEMIES = {
     markerHeight: 3.2,
     markerSize: 2.8,
     speed: 24,
+    dmgSleigh: 25,
     dmgReindeer: 30,
     score: 100,
   },

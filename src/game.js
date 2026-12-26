@@ -2790,8 +2790,20 @@ export class Game {
     if (hitId) {
       this.audio.droneRam();
       this.damageReindeer(hitId, s.dmgReindeer);
-      if (this.state === 'playing') this.transformEnemy(e, 'kamikaze');
+      this.transformEnemy(e, 'kamikaze');
       return;
+    }
+    // A drone that reaches the sleigh also pops into cheer and counts, even
+    // if the hit ends the run, so it can never leave a threat uncounted.
+    if (this.player.health > 0) {
+      tp.copy(this.player.pos);
+      tp.y -= 0.8;
+      if (g.distanceToSquared(tp) <= cfg.hitRadius * cfg.hitRadius) {
+        this.audio.droneRam();
+        this.damageSleigh(s.dmgSleigh);
+        this.transformEnemy(e, 'kamikaze');
+        return;
+      }
     }
     // A dive that reaches the ground pops into cheer with no damage.
     if (g.y <= cfg.groundY) {
