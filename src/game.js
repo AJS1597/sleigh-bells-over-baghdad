@@ -2480,33 +2480,45 @@ export class Game {
       }
     } else {
       const isFighter = type === 'fighter';
-      const angle = rand(0, Math.PI * 2);
-      const radius = isFighter ? rand(820, 940) : rand(620, 780);
-      const x = Math.cos(angle) * radius;
-      const z = Math.sin(angle) * radius;
-      const alt = clamp(this.player.pos.y + rand(-10, 45), 100, 290);
+      const p = this.player;
+      let x, z, alt;
+      if (isFighter) {
+        const angle = rand(0, Math.PI * 2);
+        const radius = rand(820, 940);
+        x = Math.cos(angle) * radius;
+        z = Math.sin(angle) * radius;
+        alt = clamp(p.pos.y + rand(-10, 45), 100, 290);
+      } else {
+        // Kamikaze drones enter ahead of the sleigh so their slower speed still closes.
+        const fwdX = -Math.sin(p.yaw), fwdZ = -Math.cos(p.yaw);
+        const a = Math.atan2(fwdZ, fwdX) + rand(-0.22, 0.22);
+        const radius = rand(420, 520);
+        x = p.pos.x + Math.cos(a) * radius;
+        z = p.pos.z + Math.sin(a) * radius;
+        alt = clamp(p.pos.y + rand(-12, 14), 90, 320);
+      }
       model.group.position.set(x, alt, z);
       enemy.home = new THREE.Vector3(0, alt, 0);
       enemy.emitPoint = model.emitPoint ? model.emitPoint.clone() : new THREE.Vector3(0, 0, -3);
-      enemy.orbitR = rand(s.orbitRadius[0], s.orbitRadius[1]);
-      enemy.orbitAngle = Math.atan2(z - this.player.pos.z, x - this.player.pos.x);
-      enemy.orbitDir = Math.random() < 0.5 ? 1 : -1;
-      enemy.orbitSpeed = isFighter ? rand(s.orbitSpeed[0], s.orbitSpeed[1]) : s.speed / enemy.orbitR;
-      enemy.orbitY = rand(-18, 24);
       enemy.phase = rand(0, 6);
-      enemy.burstLeft = 0; enemy.burstGapT = 0; enemy.burstGap = 0; enemy.burstTarget = null; enemy.burstOpts = null;
-      enemy.burstTimer = isFighter ? rand(1.4, 2.6) : rand(1.0, 2.0);
       enemy.group.rotation.order = 'YXZ';
-      enemy.group.rotation.y = Math.atan2(-(this.player.pos.x - x), -(this.player.pos.z - z));
       if (isFighter) {
+        enemy.orbitR = rand(s.orbitRadius[0], s.orbitRadius[1]);
+        enemy.orbitAngle = Math.atan2(z - p.pos.z, x - p.pos.x);
+        enemy.orbitDir = Math.random() < 0.5 ? 1 : -1;
+        enemy.orbitSpeed = rand(s.orbitSpeed[0], s.orbitSpeed[1]);
+        enemy.orbitY = rand(-18, 24);
+        enemy.burstLeft = 0; enemy.burstGapT = 0; enemy.burstGap = 0; enemy.burstTarget = null; enemy.burstOpts = null;
+        enemy.burstTimer = rand(1.4, 2.6);
+        enemy.group.rotation.y = Math.atan2(-(p.pos.x - x), -(p.pos.z - z));
         enemy.aiState = 'attack';
         enemy.aiTimer = 0;
         enemy.breakSide = enemy.orbitDir;
         enemy.breakDist = s.fireRange[0] * DOGFIGHT.fighter.breakRange;
       } else {
-        enemy.aimYaw = enemy.group.rotation.y;
-        enemy.aimPitch = 0;
-        enemy.aiTarget = null;
+        enemy.ramTarget = this.chooseRamTarget();
+        enemy.group.rotation.y = Math.atan2(-(p.pos.x - x), -(p.pos.z - z));
+        enemy.group.rotation.x = clamp(Math.atan2(p.pos.y - alt, Math.hypot(p.pos.x - x, p.pos.z - z) || 1), -0.6, 0.6);
       }
       enemy.rotors = model.rotors || null;
       if (wave) this.spawnBurst(model.group.position.clone(), [0xffd166, 0xffffff, 0xffa24a], 10, { speed: 10, size: 1.0, life: 0.7, gravity: 2 });
@@ -2599,6 +2611,13 @@ export class Game {
     return { kind: 'reindeer', id: ids[(Math.random() * ids.length) | 0] };
   }
 
+  chooseRamTarget(avoidId = null) {
+    const ids = REINDEER.filter((spec) => this.team[spec.id].alive).map((spec) => spec.id);
+    if (!ids.length) return null;
+    const pool = avoidId && ids.length > 1 ? ids.filter((id) => id !== avoidId) : ids;
+    return pool[(Math.random() * pool.length) | 0];
+  }
+
   enemyGunAngle(e, target, speed, lead) {
     const tp = this._tmp.v1;
     if (!this.getTargetPoint(target, tp)) return Infinity;
@@ -2613,24 +2632,6 @@ export class Game {
     const fy = Math.sin(rot.x);
     const fz = -Math.cos(rot.y) * Math.cos(rot.x);
     return Math.acos(clamp((fx * dx + fy * dy + fz * dz) / len, -1, 1));
-  }
-
-  droneGunAngle(e, target, speed, lead) {
-    const tp = this._tmp.v1;
-    if (!this.getTargetPoint(target, tp)) return Infinity;
-    const tv = this.playerVelocity(this._tmp.v2);
-    const g = e.group.position;
-    const dx0 = tp.x - g.x, dy0 = tp.y - g.y, dz0 = tp.z - g.z;
-    const dist = Math.hypot(dx0, dy0, dz0) || 1;
-    const lt = (dist / speed) * lead;
-    const ax = tp.x + tv.x * lt - g.x;
-    const ay = tp.y + tv.y * lt - g.y;
-    const az = tp.z + tv.z * lt - g.z;
-    const al = Math.hypot(ax, ay, az) || 1;
-    const fx = -Math.sin(e.aimYaw) * Math.cos(e.aimPitch);
-    const fy = Math.sin(e.aimPitch);
-    const fz = -Math.cos(e.aimYaw) * Math.cos(e.aimPitch);
-    return Math.acos(clamp((fx * ax + fy * ay + fz * az) / al, -1, 1));
   }
 
   updateFighterAI(e, dt) {
@@ -2719,80 +2720,83 @@ export class Game {
     const p = this.player;
     const g = e.group.position;
     const rot = e.group.rotation;
-    const distP = g.distanceTo(p.pos);
-
-    // The camera gimbal slews toward one target and has to settle before firing.
-    if (e.burstLeft <= 0) {
-      if (e.aiTarget && !this.getTargetPoint(e.aiTarget, this._tmp.v1)) e.aiTarget = null;
-      if (!e.aiTarget && distP <= s.fireRange[1] * 1.25) e.aiTarget = this.chooseBurstTarget(0.6);
-    }
-    const trackTarget = e.aiTarget || { kind: 'sleigh' };
     const tp = this._tmp.v1;
-    if (this.getTargetPoint(trackTarget, tp)) {
-      const tv = this.playerVelocity(this._tmp.v2);
-      const dx0 = tp.x - g.x, dy0 = tp.y - g.y, dz0 = tp.z - g.z;
-      const d0 = Math.hypot(dx0, dy0, dz0) || 1;
-      const lt = (d0 / s.bulletSpeed) * cfg.lead;
-      const ax = tp.x + tv.x * lt - g.x;
-      const ay = tp.y + tv.y * lt - g.y;
-      const az = tp.z + tv.z * lt - g.z;
-      const desiredYaw = Math.atan2(-ax, -az);
-      const desiredPitch = clamp(Math.atan2(ay, Math.hypot(ax, az)), -0.65, 0.65);
-      e.aimYaw = approachAngle(e.aimYaw, desiredYaw, cfg.gimbalYawRate * dt);
-      e.aimPitch = approachAngle(e.aimPitch, desiredPitch, cfg.gimbalPitchRate * dt);
-    }
-    rot.y = e.aimYaw;
-    rot.x = 0;
 
-    // Lazy quadcopter drift around the sleigh, held out by a standoff bubble.
-    e.orbitAngle += e.orbitDir * (s.speed / e.orbitR) * dt;
-    const desiredX = p.pos.x + Math.cos(e.orbitAngle) * e.orbitR;
-    const desiredZ = p.pos.z + Math.sin(e.orbitAngle) * e.orbitR;
-    const desiredY = clamp(p.pos.y + e.orbitY + Math.sin(this.time * 1.1 + e.phase) * 3, 35, 360);
-    let dx = desiredX - g.x, dy = desiredY - g.y, dz = desiredZ - g.z;
-    let len = Math.hypot(dx, dy, dz) || 1;
-    dx /= len; dy /= len; dz /= len;
-    const minStandoff = Math.max(60, e.orbitR * cfg.standoff);
-    if (distP < minStandoff) {
-      const toPX = p.pos.x - g.x, toPZ = p.pos.z - g.z;
-      const hd = Math.hypot(toPX, toPZ) || 1;
-      const push = (1 - distP / minStandoff) * 2.1;
-      dx -= (toPX / hd) * push;
-      dz -= (toPZ / hd) * push;
-      len = Math.hypot(dx, dy, dz) || 1;
-      dx /= len; dy /= len; dz /= len;
+    // Drones have no guns. Each one picks a living reindeer and dives at it.
+    if (!e.ramTarget || !this.getTargetPoint({ kind: 'reindeer', id: e.ramTarget }, tp)) {
+      e.ramTarget = this.chooseRamTarget(e.ramTarget);
+      if (!e.ramTarget || !this.getTargetPoint({ kind: 'reindeer', id: e.ramTarget }, tp)) {
+        if (e.rotors) for (const r of e.rotors) r.rotation.y += dt * 34;
+        e.vel.multiplyScalar(Math.exp(-cfg.steerRate * dt));
+        g.addScaledVector(e.vel, dt);
+        return;
+      }
     }
-    const spd = s.speed * ((distP > e.orbitR * 1.6 || distP < minStandoff) ? 1.7 : 1.0);
-    const moveScale = e.burstLeft > 0 ? cfg.hoverSpeed : 1.0;
+    // Solve for the intercept point with the sleigh's full 3D velocity. A
+    // slower drone can still meet a head-on sleigh, but a hard turn or climb
+    // moves the meeting point and makes the dive miss.
+    const cp = Math.cos(p.pitch);
+    const tv = this._tmp.v2.set(-Math.sin(p.yaw) * cp, Math.sin(p.pitch), -Math.cos(p.yaw) * cp).multiplyScalar(p.speed);
+    const rx = tp.x - g.x, ry = tp.y - g.y, rz = tp.z - g.z;
+    const vd2 = s.speed * s.speed;
+    const qa = tv.x * tv.x + tv.y * tv.y + tv.z * tv.z - vd2;
+    const qb = 2 * (rx * tv.x + ry * tv.y + rz * tv.z);
+    const qc = rx * rx + ry * ry + rz * rz;
+    let leadT = 0;
+    if (Math.abs(qa) < 1e-4) {
+      if (qb < -1e-4) leadT = -qc / qb;
+    } else {
+      const disc = qb * qb - 4 * qa * qc;
+      if (disc >= 0) {
+        const sq = Math.sqrt(disc);
+        const t1 = (-qb - sq) / (2 * qa);
+        const t2 = (-qb + sq) / (2 * qa);
+        const best = Math.min(...[t1, t2].filter((t) => t > 0.05));
+        if (Number.isFinite(best)) leadT = best;
+      }
+    }
+    leadT = Math.min(cfg.maxLeadTime, leadT * cfg.lead);
+    const ax = tp.x + tv.x * leadT - g.x;
+    const ay = tp.y + tv.y * leadT - g.y;
+    const az = tp.z + tv.z * leadT - g.z;
+    const hd = Math.hypot(ax, az) || 1;
+    const yawTarget = Math.atan2(-ax, -az);
+    const pitchTarget = clamp(Math.atan2(ay, hd), -0.85, 0.85);
+    rot.y = approachAngle(rot.y, yawTarget, cfg.yawRate * dt);
+    rot.x = approachAngle(rot.x, pitchTarget, cfg.pitchRate * dt);
+    rot.z = damp(rot.z, clamp(wrapAngle(yawTarget - rot.y) * 1.1, -0.6, 0.6), cfg.bankRate, dt);
+
+    const nfx = -Math.sin(rot.y) * Math.cos(rot.x);
+    const nfy = Math.sin(rot.x);
+    const nfz = -Math.cos(rot.y) * Math.cos(rot.x);
     const k = 1 - Math.exp(-cfg.steerRate * dt);
-    e.vel.x += (dx * spd * moveScale - e.vel.x) * k;
-    e.vel.y += (dy * spd * cfg.climbShare * moveScale - e.vel.y) * k;
-    e.vel.z += (dz * spd * moveScale - e.vel.z) * k;
+    e.vel.x += (nfx * s.speed - e.vel.x) * k;
+    e.vel.y += (nfy * s.speed - e.vel.y) * k;
+    e.vel.z += (nfz * s.speed - e.vel.z) * k;
     g.addScaledVector(e.vel, dt);
     if (e.rotors) for (const r of e.rotors) r.rotation.y += dt * 34;
 
-    // Bank a little into sideways drift.
-    const rightX = Math.cos(e.aimYaw), rightZ = -Math.sin(e.aimYaw);
-    const side = e.vel.x * rightX + e.vel.z * rightZ;
-    rot.z = damp(rot.z, clamp(-side * 0.028, -0.35, 0.35), cfg.bankRate, dt);
-
-    const distNow = g.distanceTo(p.pos);
-    e.burstTimer -= dt;
-    if (e.burstLeft > 0) {
-      this.updateEnemyBurst(e, dt);
-      if (e.burstLeft <= 0) e.aiTarget = null;
-    } else if (e.burstTimer <= 0) {
-      if (e.aiTarget && distNow <= s.fireRange[1] && this.droneGunAngle(e, e.aiTarget, s.bulletSpeed, cfg.lead) <= cfg.gunCone) {
-        e.burstTimer = rand(s.burstEvery[0], s.burstEvery[1]);
-        this.startEnemyBurst(e, {
-          count: s.burstSize, gap: s.burstGap, target: e.aiTarget,
-          speed: s.bulletSpeed, spread: s.bulletSpread, dmgSleigh: s.dmgSleigh, dmgReindeer: s.dmgReindeer,
-          sound: 0.015, tracerLen: 6, kind: 'bullet', hitR: 3.0,
-          lead: cfg.lead, aimError: cfg.aimError,
-        });
-      } else {
-        e.burstTimer = cfg.fireRetry;
-      }
+    // Any reindeer in reach takes the hit. The drone then becomes a spinning top
+    // so the threat still counts as transformed.
+    let hitId = null;
+    let bestD2 = cfg.hitRadius * cfg.hitRadius;
+    for (const spec of REINDEER) {
+      if (!this.team[spec.id].alive) continue;
+      const wp = this.reindeerWorld[spec.id];
+      if (!wp) continue;
+      const d2 = g.distanceToSquared(wp);
+      if (d2 <= bestD2) { bestD2 = d2; hitId = spec.id; }
+    }
+    if (hitId) {
+      this.audio.droneRam();
+      this.damageReindeer(hitId, s.dmgReindeer);
+      if (this.state === 'playing') this.transformEnemy(e, 'kamikaze');
+      return;
+    }
+    // A dive that reaches the ground pops into cheer with no damage.
+    if (g.y <= cfg.groundY) {
+      g.y = cfg.groundY;
+      this.transformEnemy(e, 'kamikaze');
     }
   }
 

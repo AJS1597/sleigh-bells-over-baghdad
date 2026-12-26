@@ -315,7 +315,7 @@ Example: if only Comet, Cupid, Donner, and Blitzen remain, SpeedFactor is 4.50 /
 - Only threats take damage. Every threat takes several hits. Nothing hostile dies in one blaster hit.
 - No enemy health bars are shown. Damage is read from the world: sparks, smoke, drooping or sparking parts, wobbling flight, and a hit marker at the reticle. This is the War Thunder-style part-damage feel.
 - Part health: a part below 50% shows smoke and changes behavior. A part reduced to 0 is crippled. For fighters, any crippled wing, engine, or tail transforms the jet at once, even if hull health remains. For ground units, crippled weapons stop firing, but the unit must still be reduced to 0 hull to transform (except Iron Dome pods, where both pods down transforms the battery).
-- A transforming enemy immediately stops being a threat, is removed from target and lock lists, counts toward the Threats total, plays its Christmas transformation effect, and releases one cheer pickup.
+- A transforming enemy immediately stops being a threat, is removed from target and lock lists, counts toward the Threats total, plays its Christmas transformation effect, and releases one cheer pickup. A kamikaze drone that reaches a reindeer or the ground also transforms and counts toward Threats, with no shot needed.
 - Transformed units stay in the world for the rest of the city as Christmas cheer scenery. They are not targets again.
 - Every threat has a red world marker above it (a red diamond or angled chevron, visible through nothing, with no UI glow). Red shows it is a threat. Markers disappear on transform.
 - Enemy units and host buildings both carry the host country's flag, as agreed. Threats are recognized by their red marker, their military model, and a small red-and-black checker band. No enemy national flag is used.
@@ -331,7 +331,7 @@ Blaster damage is 25. Rocket damage is 125. "Hits" means direct blaster hits unl
 | Fighter jet | 100 (4 hits) | Each wing 50 (2 hits), engine 60 (3 hits), tail 40 (2 hits) | Any wing, engine, or tail at 0 transforms the jet at once. Hull at 0 also transforms it. | Cheap, slow-turning jets. Spawn at map edge, close, orbit, fire bursts. | 5-round bursts when within 300–600 m. Each hit: 10 sleigh or 25 to one reindeer. | Flying reindeer that climbs away and circles the city trailing sparkles |
 | RPG team | 75 (3 hits) | Launcher 25 (1 hit) | Hitting the launcher disables it and also removes 25 hull. Two more hits anywhere transform the team. | Stationary on a roof or sandbag post. Aims for 1.4 s with a visible glint, then fires one unguided rocket every 4.5 s. | Direct RPG hit: 30 sleigh or 45 reindeer. | Crossed giant candy-cane arch with gift boxes and string lights |
 | Mortar crew | 100 (4 hits) | Mortar tube 50 (2 hits) | Tube at 0 stops firing. Remaining hull must still reach 0. | Fires every 5.5 s. Shell arcs to a predicted point. A red smoke ring and whistle give a 2.2 s warning. | Burst radius 28 m: 20 sleigh and 20 to the nearest living reindeer within 40 m. Ledge cover from buildings blocks the burst. | Wheeled snow machine blowing a tall flurry of snow with lights |
-| Drone | 75 (3 hits) | None | Not applicable | Slow orbiting drones, arrive in small groups. | 3-round spark bursts while within 220 m. Each hit: 8 sleigh or 15 to one reindeer. | Large spinning top toy that hovers, spins, and glows |
+| Drone | 75 (3 hits) | None | Not applicable | Kamikaze drones with no guns. Slower than before, fewer than every other threat type. Spawn ahead of the sleigh, pick a living reindeer, and dive at it with limited turning. A hard turn or climb dodges the dive. | Ram: 30 to the reindeer it hits. The drone disappears on impact. | Large spinning top toy that hovers, spins, and glows |
 | Anti-air gun truck | 100 (4 hits) | Gun mount 50 (2 hits) | Gun mount at 0 stops all firing. Remaining hull must reach 0. | Drives a loop on roads or stops to fire. | 3-round flak bursts every 2.5 s within 450 m. Each hit: 10 sleigh or 20 to one reindeer. | Wind-up toy cannon with a turning key that shoots confetti and lights up |
 | Homing missile launcher | 125 (5 hits) | Launch pod 50 (2 hits) | Pod at 0 stops launching. Remaining hull must reach 0. | Parks at a base. Fires one homing missile every 8 s when Santa is within 1,000 m in line of sight. | Missile: 50 sleigh and 30 to the nearest living reindeer. Missile speed 85 m/s, turn 55°/s, life 9 s. Max 2 per launcher, 5 hostile homing missiles in flight total. Decoyed by flare dust. | Giant nutcracker, about 9 m tall, jaw moving, with lights |
 | Iron Dome battery | 200 (8 hits) | Two interceptor pods, 60 each (3 hits each) | A pod at 0 stops firing from that pod. Both pods at 0 transforms the battery at once. Hull at 0 also transforms it. | Fixed sites in Tel Aviv. Live pods fire homing interceptors when Santa is within 1,200 m. One interceptor per battery every 5.5 s, staggered. | See interceptor row. Global cap 3 interceptor missiles in flight. Max 2 per battery. | Giant lit snow globe, about 15 m across, with swirling snow and a tiny city inside |
@@ -348,9 +348,9 @@ Blaster damage is 25. Rocket damage is 125. "Hits" means direct blaster hits unl
 
 | City | Houses | Total threats | Start | Wave 2 | Wave 3 | Final totals |
 | --- | --- | --- | --- | --- | --- | --- |
-| Baghdad | 8 | 16 | 4 RPG teams, 2 mortar crews, 3 drones, 2 fighters (11) | When 5 are transformed: 1 RPG team, 1 mortar crew, 1 drone, 2 fighters (5) | — | 4 fighters, 5 RPG teams, 3 mortar crews, 4 drones |
-| Fallujah | 8 | 18 | 4 RPG teams, 2 mortar crews, 2 drones, 2 anti-air trucks, 2 missile launchers, 2 fighters (14) | When 7 are transformed: 1 anti-air truck, 1 missile launcher, 2 fighters (4) | — | 4 fighters, 4 RPG teams, 2 mortar crews, 2 drones, 3 anti-air trucks, 3 missile launchers |
-| Tel Aviv | 10 | 20 | 3 Iron Dome batteries, 3 fighters, 2 RPG teams, 2 mortar crews, 1 drone, 1 anti-air truck, 1 missile launcher (13) | When 6 are transformed: 1 fighter, 1 RPG team, 1 mortar crew (3) | When Santa exits the tunnel: 1 fighter, 1 drone, 1 anti-air truck, 1 missile launcher (4) | 3 Iron Dome batteries, 5 fighters, 3 RPG teams, 3 mortar crews, 2 drones, 2 anti-air trucks, 2 missile launchers |
+| Baghdad | 8 | 16 | 4 RPG teams, 2 mortar crews, 2 drones, 3 fighters (11) | When 5 are transformed: 1 RPG team, 1 mortar crew, 3 fighters (5) | — | 6 fighters, 5 RPG teams, 3 mortar crews, 2 drones |
+| Fallujah | 8 | 18 | 4 RPG teams, 2 mortar crews, 1 drone, 2 anti-air trucks, 2 missile launchers, 3 fighters (14) | When 7 are transformed: 1 anti-air truck, 1 missile launcher, 2 fighters (4) | — | 5 fighters, 4 RPG teams, 2 mortar crews, 1 drone, 3 anti-air trucks, 3 missile launchers |
+| Tel Aviv | 10 | 20 | 3 Iron Dome batteries, 3 fighters, 2 RPG teams, 2 mortar crews, 1 drone, 1 anti-air truck, 1 missile launcher (13) | When 6 are transformed: 1 fighter, 1 RPG team, 1 mortar crew (3) | When Santa exits the tunnel: 2 fighters, 1 anti-air truck, 1 missile launcher (4) | 3 Iron Dome batteries, 6 fighters, 3 RPG teams, 3 mortar crews, 1 drone, 2 anti-air trucks, 2 missile launchers |
 
 - In Tel Aviv, the tunnel only opens after all three batteries are transformed. Wave 3 cannot arrive before the tunnel exit, so it cannot block the tunnel.
 - A city is won when Presents delivered equals the city total, Threats transformed equals the city total, and no wave remains unspawned. At that point the HUD counts read 8/8 and 16/16, or 8/8 and 18/18, or 10/10 and 20/20.
@@ -379,7 +379,7 @@ Blaster damage is 25. Rocket damage is 125. "Hits" means direct blaster hits unl
 - Iraqi flag in Baghdad and Fallujah. Israeli flag in Tel Aviv. Enemy units and bases in each city carry the same host flag plus red markers and a red-and-black checker band, as agreed.
 - Buildings are solid: any contact fails the city. Keep building faces simple and readable; hit detection uses slightly forgiving simple boxes so glancing corners do not feel unfair, but any actual contact fails.
 - A soft boundary at the edge of the main city. "Turn back" cue and gentle push-back. In Tel Aviv the boundary encloses the main city, the tunnel, and the final district.
-- Spawn points for waves: fighters and drones enter from just outside the city edge at 120–260 m altitude. Ground wave units rise from base pads or drive in on roads and are marked by red beacons.
+- Spawn points for waves: fighters enter from the map edge. Drones enter ahead of the sleigh at 70–320 m altitude so their slower speed still closes. Ground wave units rise from base pads or drive in on roads and are marked by red beacons.
 
 ### Baghdad (Iraq flag)
 
@@ -387,7 +387,7 @@ Blaster damage is 25. Rocket damage is 125. "Hits" means direct blaster hits unl
 - Layout: a broad river curves through the city with two low bridges. Low-rise blocks, courtyards, date palms with fairy lights, a few modern towers, and a central plaza with a large Iraqi flag pole.
 - Landmarks: river bend with arched bridge, palm-lined corniche, a tall modern tower with a red beacon, and a civic square with flag banners.
 - 8 houses in four loose clusters. Their rings are visible from the river and from the city center.
-- Enemies: fighters from the horizon, drones over rooftops, RPG teams on roofs near the river, mortar crews in two open lots. No missile launchers or anti-air trucks yet.
+- Enemies: fighters from the horizon, kamikaze drones from ahead of the sleigh, RPG teams on roofs near the river, mortar crews in two open lots. No missile launchers or anti-air trucks yet.
 - Tutorial touch: the first wave is gentle. Baghdad is where the player learns rings, blaster heat, part hits, and reindeer losses. No tutorial pop-ups. A single radio line at the start says "Rings drop presents by themselves. Keep an eye on the team bars." This is not repeated.
 
 ### Fallujah (Iraq flag)
@@ -479,6 +479,8 @@ All audio is generated in the browser with the Web Audio API. No audio files, re
 
 Public-domain carols are arranged in code as instrumental loops. No lyrics are used, including for Carol of the Bells. Audio unlocks on the first click or key press; before that, no sound plays.
 
+Every looping cue picks its carol at random: 40% Carol of the Bells, 20% Jingle Bells, and 40% split evenly across Deck the Halls, Joy to the World, Angels We Have Heard on High, God Rest Ye Merry Gentlemen, Hark! The Herald Angels Sing, and O Come, All Ye Faithful. A cue never immediately repeats the previous carol. The treatment below sets the tempo, instruments, drums, and mix; the result cadence uses the last carol.
+
 | Where | Music and treatment |
 | --- | --- |
 | Title | Warm mid-tempo medley built on Carol of the Bells and Jingle Bells, with bells, soft pad, and plucked melody. |
@@ -505,7 +507,7 @@ Public-domain carols are arranged in code as instrumental loops. No lyrics are u
 - Lock: soft tick as progress starts, rising beep, steady lock tone, lost-lock drop tone.
 - Present rocket: whoosh launch, small motor hum, confetti burst on impact.
 - Transformations: signature effect for each type, all ending with a bright jingle and bells so the player knows a threat is now cheer. Jet: rising reindeer neigh and sleigh bell. RPG team: candy-cane pop and chimes. Mortar crew: steam puff and bell. Drone: spinning whirr and top-wobble boing. Anti-air truck: wind-up ratchet and confetti pop. Missile launcher: wooden nutcracker clack. Iron Dome battery: deep glassy bloom into a snow-globe swirl.
-- Enemy weapons: fighter gun pops, RPG launch whoosh, mortar thump and descending whistle, drone zap, flak pop, missile launch roar, incoming missile whine, interceptor launch.
+- Enemy weapons: fighter gun pops, RPG launch whoosh, mortar thump and descending whistle, drone ram impact pop, flak pop, missile launch roar, incoming missile whine, interceptor launch.
 - Incoming missile whine grows louder as the missile gets closer and pans with its direction. A distinct "decoyed" sparkle and zip plays when flare dust fools a missile.
 - Reindeer hit yelp, harness rattle, and a single low bell toll for a lost reindeer. No gore sounds.
 - Ring pass: ascending chime plus wrapping-paper crinkle and a soft thump on the roof.

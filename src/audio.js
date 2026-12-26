@@ -23,6 +23,7 @@ export function noteFreq(name) {
 const CHORDS = {
   C: [60, 64, 67], F: [53, 57, 60], G: [55, 59, 62], Am: [57, 60, 64],
   E: [52, 56, 59], Dm: [50, 53, 57], Em: [52, 55, 59], D: [50, 54, 57],
+  Gm: [55, 58, 62], Bb: [58, 62, 65], A: [57, 61, 64], Bm: [59, 62, 66],
 };
 
 /** Parse "E4:2 G4:2 ..." where the number is a duration in eighth-note steps. */
@@ -53,76 +54,108 @@ const CAROL = `
   F4:2 F4:2 F4:2 F4:2 D4:2 D4:2 D4:2 D4:2 D4:2 D4:2 D4:2 D4:2 E4:2 E4:2 E4:2 E4:2
 `;
 
-function arpBar(notes) {
-  const list = typeof notes === 'string' ? notes.trim().split(/\s+/) : notes;
-  return list.map((n) => `${n}:1`).join(' ');
-}
-
-function buildCarolTrack(extra) {
-  return {
-    bpm: 100, bars: 8, chords: CAROL_CHORDS, lead: CAROL, style: 'bell', drums: 'none', pad: true, bassPattern: 'quarters', bells: true,
-    ...extra,
-  };
-}
-
-const TUNNEL_LEAD = [
-  'A4 C5 E5 C5 A4 C5 E5 C5', 'A4 C5 E5 C5 A4 C5 E5 C5',
-  'F4 A4 C5 A4 F4 A4 C5 A4', 'F4 A4 C5 A4 F4 A4 C5 A4',
-  'D4 F4 A4 F4 D4 F4 A4 F4', 'D4 F4 A4 F4 D4 F4 A4 F4',
-  'E4 G#4 B4 G#4 E4 G#4 B4 G#4', 'E4 G#4 B4 G#4 E4 G#4 B4 G#4',
-].map(arpBar).join(' ');
-
-const LIFT_LEAD = `
-  D5:2 C5:2 B4:2 A4:2 G4:2 F#4:2 E4:2 D4:2 C5:2 B4:2 A4:2 G4:2 F4:2 E4:2 D4:2 C4:2
-  E4:2 G4:2 C5:2 E5:2 D5:2 C5:2 B4:2 A4:2 G4:2 A4:2 B4:2 D5:2 C5:8
-`;
-
-const RESULT_LEAD = `E4:2 E4:2 E4:4 E4:2 E4:2 E4:4 E4:2 G4:2 C4:2 D4:2 E4:8`;
 const FAIL_LEAD = `G4:2 F4:2 E4:2 D4:2 C4:4 G3:4 C4:4 -:4`;
 
-const BIFROST_LEAD = [
-  'A4 E5 A5 E5 C5 E5 A5 E5', 'A4 E5 A5 E5 C5 E5 A5 E5',
-  'F4 C5 F5 C5 A4 C5 F5 C5', 'F4 C5 F5 C5 A4 C5 F5 C5',
-  'C5 G5 C6 G5 E5 G5 C6 G5', 'C5 G5 C6 G5 E5 G5 C6 G5',
-  'G4 D5 G5 D5 B4 D5 G5 D5', 'G4 D5 G5 D5 B4 D5 G5 B5',
-].map(arpBar).join(' ');
+// ---------------------------------------------------------------------------
+// Public-domain carol catalog
+// ---------------------------------------------------------------------------
 
-const TRACK_DEFS = {
-  title: {
-    bpm: 94, bars: 8, chords: CAROL_CHORDS, lead: CAROL, style: 'bell', drums: 'none', pad: true, bassPattern: 'half', bells: true, gain: 0.9,
-  },
-  bifrost: {
-    bpm: 128, bars: 8, chords: ['Am', 'Am', 'F', 'F', 'C', 'C', 'G', 'G'], lead: BIFROST_LEAD, style: 'bell',
-    drums: 'none', pad: true, bassPattern: 'eighths', bells: true, gain: 0.85,
-  },
-  baghdad: {
-    bpm: 114, bars: 16, chords: JINGLE_CHORDS, lead: JINGLE, style: 'pluck', drums: 'light', pad: true, bassPattern: 'quarters', bells: true, gain: 0.8,
-  },
-  fallujah: {
-    bpm: 124, bars: 16, chords: [...CAROL_CHORDS, ...JINGLE_CHORDS.slice(0, 8)],
-    lead: `${CAROL} ${JINGLE.trim().split(/\s+/).slice(0, 64).join(' ')}`,
-    style: 'pluck', drums: 'medium', pad: true, bassPattern: 'eighths', bells: true, gain: 0.8,
-  },
-  telAvivDome: {
-    bpm: 136, bars: 8, chords: CAROL_CHORDS, lead: CAROL, style: 'brass', drums: 'driving', pad: true, bassPattern: 'eighths', bells: true, gain: 0.78,
-  },
-  tunnel: {
-    bpm: 144, bars: 8, chords: ['Am', 'Am', 'F', 'F', 'Dm', 'Dm', 'E', 'E'], lead: TUNNEL_LEAD, style: 'arp',
-    drums: 'driving', pad: false, bassPattern: 'eighths', bells: false, gain: 0.8,
-  },
-  telAvivLift: {
-    bpm: 108, bars: 8, chords: ['C', 'G', 'Am', 'F', 'C', 'G', 'G', 'C'], lead: LIFT_LEAD, style: 'bell',
-    drums: 'light', pad: true, bassPattern: 'quarters', bells: true, gain: 0.85,
-  },
-  victory: {
-    bpm: 128, bars: 16, chords: JINGLE_CHORDS, lead: JINGLE, style: 'brass', drums: 'medium', pad: true, bassPattern: 'eighths', bells: true, gain: 0.9,
-  },
-  result: {
-    bpm: 100, bars: 4, chords: ['C', 'C', 'C', 'C'], lead: RESULT_LEAD, style: 'bell', drums: 'none', pad: true, bassPattern: 'half', bells: true, gain: 0.8,
-  },
-  fail: {
-    bpm: 84, bars: 3, chords: ['C', 'G', 'C'], lead: FAIL_LEAD, style: 'brass', drums: 'none', pad: true, bassPattern: 'half', bells: false, gain: 0.8, once: true,
-  },
+const DECK_THE_HALLS_CHORDS = ['F', 'Dm', 'Gm', 'F', 'F', 'Dm', 'Gm', 'F', 'C', 'F', 'F', 'C', 'F', 'Dm', 'Bb', 'F'];
+const DECK_THE_HALLS = `
+  C5:3 Bb4:1 A4:2 G4:2 F4:2 G4:2 A4:2 F4:2 G4:1 A4:1 Bb4:1 G4:1 A4:3 G4:1 F4:2 E4:2 F4:4
+  C5:3 Bb4:1 A4:2 G4:2 F4:2 G4:2 A4:2 F4:2 G4:1 A4:1 Bb4:1 G4:1 A4:3 G4:1 F4:2 E4:2 F4:4
+  G4:3 A4:1 Bb4:2 G4:2 A4:3 Bb4:1 C5:2 G4:2 A4:1 Bb4:1 C5:2 D5:1 E5:1 F5:2 E5:2 D5:2 C5:4
+  C5:3 Bb4:1 A4:2 G4:2 F4:2 G4:2 A4:2 F4:2 D5:1 D5:1 D5:1 D5:1 C5:3 Bb4:1 A4:2 G4:2 F4:4
+`;
+
+const JOY_CHORDS = ['C', 'G', 'G', 'C', 'F', 'C', 'G', 'F', 'G', 'C'];
+const JOY = `
+  C5:2 B4:1 A4:1 G4:3 F4:1 E4:2 D4:2 C4:3 G4:1
+  A4:3 A4:1 B4:3 B4:1 C5:3 C5:1 C5:1 B4:1 A4:1 G4:1
+  G4:1 F4:1 E4:1 C5:1 C5:1 B4:1 A4:1 G4:1 G4:1 F4:1 E4:1 E4:1 E4:1 E4:1 E4:1 F4:1
+  G4:2 F4:1 E4:1 D4:1 D4:1 D4:1 E4:1 F4:2 E4:1 D4:1 C4:1 C5:2 A4:1
+  G4:1 F4:1 E4:1 F4:1 E4:2 D4:2 C4:8
+`;
+
+const ANGELS_CHORDS = ['F', 'F', 'F', 'F', 'F', 'F', 'F', 'F', 'F', 'Bb', 'F', 'C', 'F', 'C', 'F', 'F'];
+const ANGELS = `
+  A4:2 A4:2 A4:2 C5:2 C5:3 Bb4:1 A4:4 A4:2 G4:2 A4:2 C5:2 A4:3 G4:1 F4:4
+  A4:2 A4:2 A4:2 C5:2 C5:3 Bb4:1 A4:4 A4:2 G4:2 A4:2 C5:2 A4:3 G4:1 F4:4
+  C5:4 D5:1 C5:1 Bb4:1 A4:1 Bb4:4 C5:1 Bb4:1 A4:1 G4:1 A4:4 Bb4:1 A4:1 G4:1 F4:1
+  G4:3 C5:1 C5:4 F4:2 G4:2 A4:2 Bb4:2 A4:4 G4:2 -:2 F4:2 G4:2 A4:2 Bb4:2 A4:2 G4:2 F4:4
+`;
+
+const GOD_REST_CHORDS = ['Em', 'Em', 'G', 'Em', 'G', 'Em', 'G', 'Em', 'G', 'C', 'Em', 'Em', 'D', 'G', 'G', 'Em', 'D', 'G', 'G', 'Em'];
+const GOD_REST = `
+  -:6 E4:2 E4:2 B4:2 B4:2 A4:2 G4:2 F#4:2 E4:2 D4:2 E4:2 F#4:2 G4:2 A4:2
+  B4:6 E4:2 E4:2 B4:2 B4:2 A4:2 G4:2 F#4:2 E4:2 D4:2 E4:2 F#4:2 G4:2 A4:2
+  B4:4 -:2 B4:2 C5:2 A4:2 B4:2 C5:2 D5:2 E5:2 B4:2 A4:2 G4:2 E4:2 F#4:2 G4:2
+  A4:4 G4:2 A4:2 B4:4 C5:2 B4:2 B4:2 A4:2 G4:2 F#4:2 E4:4 G4:1 F#4:1 E4:2
+  A4:4 G4:2 A4:2 B4:2 C5:2 D5:2 E5:2 B4:2 A4:2 G4:2 F#4:2 E4:8
+`;
+
+const HARK_CHORDS = ['F', 'F', 'C', 'F', 'F', 'F', 'C', 'F', 'F', 'Bb', 'F', 'Bb', 'Dm', 'Bb', 'C', 'F', 'Dm', 'Bb', 'C', 'F'];
+const HARK = `
+  C4:2 F4:2 F4:3 E4:1 F4:2 A4:2 A4:2 G4:2 C5:2 C5:2 C5:3 Bb4:1 A4:2 G4:2 A4:4
+  C4:2 F4:2 F4:3 E4:1 F4:2 A4:2 A4:2 G4:2 C5:2 G4:2 G4:3 E4:1 E4:2 D4:2 C4:4
+  C5:2 C5:2 C5:2 F4:2 Bb4:2 A4:2 A4:2 G4:2 C5:2 C5:2 C5:2 F4:2 Bb4:2 A4:2 A4:2 G4:2
+  D5:2 D5:2 D5:2 C5:2 Bb4:2 A4:2 Bb4:4 G4:2 A4:1 Bb4:1 C5:3 F4:1 F4:2 G4:2 A4:4
+  D5:3 D5:1 D5:2 C5:2 Bb4:2 A4:2 Bb4:4 G4:2 A4:1 Bb4:1 C5:3 F4:1 F4:2 G4:2 F4:4
+`;
+
+const O_COME_CHORDS = ['G', 'G', 'D', 'G', 'G', 'Em', 'D', 'D', 'D', 'G', 'G', 'G', 'D', 'G', 'G', 'G', 'G', 'C', 'G', 'G', 'G'];
+const O_COME = `
+  -:6 G4:2 G4:4 D4:2 G4:2 A4:4 D4:4 B4:2 A4:2 B4:2 C5:2 B4:4 A4:2 G4:2
+  G4:4 F#4:2 E4:2 F#4:2 G4:2 A4:2 B4:2 F#4:4 E4:3 D4:1 D4:6 -:2
+  D5:4 C5:2 B4:2 C5:4 B4:4 A4:2 B4:2 G4:2 A4:2 F#4:3 E4:1 D4:2 G4:2 G4:2 F#4:2 G4:2 A4:2
+  G4:4 D4:2 B4:2 B4:2 A4:2 B4:2 C5:2 B4:4 A4:2 B4:2 C5:2 B4:2 A4:2 G4:2 F#4:4 G4:2 C5:2
+  B4:4 A4:3 G4:1 G4:6 -:2
+`;
+
+/** Catalog of public-domain carols, each written as 8-step bars. */
+export const CAROLS = {
+  carolOfTheBells: { name: 'Carol of the Bells', bars: 8, chords: CAROL_CHORDS, lead: CAROL },
+  jingleBells: { name: 'Jingle Bells', bars: 16, chords: JINGLE_CHORDS, lead: JINGLE },
+  deckTheHalls: { name: 'Deck the Halls', bars: 16, chords: DECK_THE_HALLS_CHORDS, lead: DECK_THE_HALLS },
+  joyToTheWorld: { name: 'Joy to the World', bars: 10, chords: JOY_CHORDS, lead: JOY },
+  angelsWeHaveHeard: { name: 'Angels We Have Heard on High', bars: 16, chords: ANGELS_CHORDS, lead: ANGELS },
+  godRestYeMerry: { name: 'God Rest Ye Merry Gentlemen', bars: 20, chords: GOD_REST_CHORDS, lead: GOD_REST },
+  harkHerald: { name: 'Hark! The Herald Angels Sing', bars: 20, chords: HARK_CHORDS, lead: HARK },
+  oComeAllYeFaithful: { name: 'O Come, All Ye Faithful', bars: 21, chords: O_COME_CHORDS, lead: O_COME },
+};
+
+// Song mix for every looping cue: 40% Carol of the Bells, 20% Jingle Bells,
+// and 40% shared evenly by the other carols.
+const OTHER_CAROLS = ['deckTheHalls', 'joyToTheWorld', 'angelsWeHaveHeard', 'godRestYeMerry', 'harkHerald', 'oComeAllYeFaithful'];
+
+export function pickCarolId(rng = Math.random) {
+  const roll = Math.max(0, Math.min(0.999999, rng()));
+  if (roll < 0.4) return 'carolOfTheBells';
+  if (roll < 0.6) return 'jingleBells';
+  const idx = Math.min(OTHER_CAROLS.length - 1, Math.floor(((roll - 0.6) / 0.4) * OTHER_CAROLS.length));
+  return OTHER_CAROLS[Math.max(0, idx)];
+}
+
+/** Pick a carol for the next cue. Rerolls once if it matches the previous cue. */
+export function pickCarol(rng = Math.random, lastId = null) {
+  let id = pickCarolId(rng);
+  if (id === lastId) id = pickCarolId(rng);
+  return id;
+}
+
+// Instrument, tempo, and mix settings for each play context. The carol melody
+// and chords come from the weighted catalog above.
+const ARRANGEMENTS = {
+  title: { bpm: 94, style: 'bell', drums: 'none', pad: true, bassPattern: 'half', bells: true, gain: 0.9, carol: 'weighted' },
+  bifrost: { bpm: 128, style: 'bell', drums: 'none', pad: true, bassPattern: 'eighths', bells: true, gain: 0.85, carol: 'weighted' },
+  baghdad: { bpm: 114, style: 'pluck', drums: 'light', pad: true, bassPattern: 'quarters', bells: true, gain: 0.8, carol: 'weighted' },
+  fallujah: { bpm: 124, style: 'pluck', drums: 'medium', pad: true, bassPattern: 'eighths', bells: true, gain: 0.8, carol: 'weighted' },
+  telAvivDome: { bpm: 136, style: 'brass', drums: 'driving', pad: true, bassPattern: 'eighths', bells: true, gain: 0.78, carol: 'weighted' },
+  tunnel: { bpm: 144, style: 'arp', drums: 'driving', pad: false, bassPattern: 'eighths', bells: false, gain: 0.8, carol: 'weighted' },
+  telAvivLift: { bpm: 108, style: 'bell', drums: 'light', pad: true, bassPattern: 'quarters', bells: true, gain: 0.85, carol: 'weighted' },
+  victory: { bpm: 128, style: 'brass', drums: 'medium', pad: true, bassPattern: 'eighths', bells: true, gain: 0.9, carol: 'weighted' },
+  result: { bpm: 100, style: 'bell', drums: 'none', pad: true, bassPattern: 'half', bells: true, gain: 0.8, carol: 'last', barsLimit: 4 },
+  fail: { bpm: 84, bars: 3, chords: ['C', 'G', 'C'], lead: FAIL_LEAD, style: 'brass', drums: 'none', pad: true, bassPattern: 'half', bells: false, gain: 0.8, once: true },
 };
 
 function compileTrack(def) {
@@ -133,13 +166,35 @@ function compileTrack(def) {
   return {
     ...def,
     events: parsed.events.filter((e) => e.step < totalSteps),
+    stepsParsed: parsed.steps,
     totalSteps,
     chords,
   };
 }
 
+export function makeTrack(name, lastCarolId = null, rng = Math.random) {
+  const arr = ARRANGEMENTS[name];
+  if (!arr) return null;
+  if (!arr.carol) return compileTrack({ ...arr, trackName: name, carolId: null });
+  let carolId;
+  if (arr.carol === 'last' && lastCarolId && CAROLS[lastCarolId]) carolId = lastCarolId;
+  else carolId = pickCarol(rng, lastCarolId);
+  const carol = CAROLS[carolId] || CAROLS.carolOfTheBells;
+  const bars = arr.barsLimit ? Math.min(arr.barsLimit, carol.bars) : carol.bars;
+  return compileTrack({
+    ...arr,
+    trackName: name,
+    carolId,
+    carolName: carol.name,
+    bars,
+    chords: carol.chords.slice(0, bars),
+    lead: carol.lead,
+  });
+}
+
+export const ARRANGEMENT_NAMES = Object.keys(ARRANGEMENTS);
 export const TRACKS = {};
-for (const key of Object.keys(TRACK_DEFS)) TRACKS[key] = compileTrack(TRACK_DEFS[key]);
+for (const key of ARRANGEMENT_NAMES) TRACKS[key] = makeTrack(key, null, () => 0);
 
 // ---------------------------------------------------------------------------
 // Music loop
@@ -225,11 +280,14 @@ export class MusicLoop {
       const root = chord[0] - (bp === 'half' ? 24 : 24);
       engine.synthBass(this.gain, midiFreq(root), time, stepDur * (bp === 'half' ? 3.2 : 1.7), bp === 'eighths' ? 0.13 : 0.15);
     }
-    // Bells on beats 1 and 3
+    // Bells on beats 1 and 3, with a soft sleigh-bell shake between them
     if (t.bells && (stepInBar === 0 || stepInBar === 4)) {
       const top = chord[chord.length - 1] + 24;
       engine.synthBell(this.gain, midiFreq(top), time, 0.055);
       if (stepInBar === 0) engine.synthBell(this.gain, midiFreq(chord[0] + 36), time + stepDur, 0.03);
+    }
+    if (t.bells && (stepInBar === 2 || stepInBar === 6)) {
+      engine.synthShake(this.gain, time, stepInBar === 6 ? 0.016 : 0.012);
     }
     // Drums
     if (t.drums !== 'none') {
@@ -254,6 +312,8 @@ export class AudioEngine {
     this.volume = 70;
     this.currentLoop = null;
     this.currentTrack = null;
+    this.currentCarol = null;
+    this.lastCarolId = null;
     this.radioUntil = 0;
     this.paused = false;
     this.missileProx = 0;
@@ -284,6 +344,24 @@ export class AudioEngine {
     this.musicBus = ctx.createGain();
     this.musicBus.gain.value = 0.85;
     this.musicBus.connect(this.master);
+    // Gentle feedback delay gives the carols room without dry oscillators.
+    const delay = ctx.createDelay(1.0);
+    delay.delayTime.value = 0.24;
+    const delayDamp = ctx.createBiquadFilter();
+    delayDamp.type = 'lowpass';
+    delayDamp.frequency.value = 2400;
+    delayDamp.Q.value = 0.5;
+    const delayFb = ctx.createGain();
+    delayFb.gain.value = 0.24;
+    const delayWet = ctx.createGain();
+    delayWet.gain.value = 0.18;
+    this.musicBus.connect(delay);
+    delay.connect(delayDamp);
+    delayDamp.connect(delayFb);
+    delayFb.connect(delay);
+    delayDamp.connect(delayWet);
+    delayWet.connect(this.master);
+    this.musicDelay = delay;
     this.sfxBus = ctx.createGain();
     this.sfxBus.gain.value = 0.95;
     this.sfxBus.connect(this.master);
@@ -348,11 +426,13 @@ export class AudioEngine {
   playMusic(name) {
     if (!this.ctx) return;
     if (this.currentTrack === name && this.currentLoop && !this.currentLoop.stopping) return;
-    if (this.currentLoop) this.currentLoop.fadeOut(0.45);
-    const track = TRACKS[name];
-    if (!track) { this.currentLoop = null; this.currentTrack = null; return; }
+    const track = makeTrack(name, this.lastCarolId);
+    if (!track) { this.currentLoop = null; this.currentTrack = null; this.currentCarol = null; return; }
+    if (this.currentLoop) this.currentLoop.fadeOut(0.7);
     this.currentLoop = new MusicLoop(this.ctx, this, track);
     this.currentTrack = name;
+    this.currentCarol = track.carolId || null;
+    if (track.carolId) this.lastCarolId = track.carolId;
     this.currentLoop.update();
   }
 
@@ -360,6 +440,7 @@ export class AudioEngine {
     if (this.currentLoop) this.currentLoop.fadeOut(fade);
     this.currentLoop = null;
     this.currentTrack = null;
+    this.currentCarol = null;
   }
 
   update(dt, info = {}) {
@@ -494,6 +575,14 @@ export class AudioEngine {
     if (!this.ctx) return;
     this.tone({ dest, freq, type: 'sine', start: time, dur: 1.1, gain, attack: 0.003 });
     this.tone({ dest, freq: freq * 2.01, type: 'sine', start: time, dur: 0.6, gain: gain * 0.35, attack: 0.003 });
+    this.tone({ dest, freq: freq * 3.02, type: 'triangle', start: time, dur: 0.3, gain: gain * 0.12, attack: 0.002 });
+  }
+
+  synthShake(dest, time, gain) {
+    if (!this.ctx) return;
+    this.noise({ dest, start: time, dur: 0.065, gain, type: 'highpass', freq: 5600, q: 0.7 });
+    this.tone({ dest, freq: 2637, type: 'sine', start: time, dur: 0.1, gain: gain * 0.85, attack: 0.002 });
+    this.tone({ dest, freq: 3520, type: 'sine', start: time + 0.014, dur: 0.08, gain: gain * 0.45, attack: 0.002 });
   }
 
   synthKick(dest, time, gain) {
@@ -623,6 +712,13 @@ export class AudioEngine {
     const t = this.ctx.currentTime;
     this.noise({ start: t, dur: 0.4, gain: 0.17, type: 'lowpass', freq: 700, endFreq: 160 });
     this.tone({ freq: 120, endFreq: 42, type: 'sine', start: t, dur: 0.32, gain: 0.17 });
+  }
+
+  droneRam() {
+    if (!this.sfx()) return;
+    const t = this.ctx.currentTime;
+    this.noise({ start: t, dur: 0.28, gain: 0.16, type: 'lowpass', freq: 1200, endFreq: 220 });
+    this.tone({ freq: 220, endFreq: 70, type: 'sawtooth', start: t, dur: 0.22, gain: 0.07, filterFreq: 700 });
   }
 
   reindeerHit() {

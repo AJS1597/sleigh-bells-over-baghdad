@@ -299,10 +299,11 @@ export function buildNorthPole(scene, renderer) {
         uniform float uTime; uniform vec3 uA; uniform vec3 uB; uniform vec3 uC; varying vec2 vUv;
         void main() {
           float band = smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.5, 1.0, vUv.y));
+          float edge = smoothstep(0.0, 0.16, vUv.x) * (1.0 - smoothstep(0.84, 1.0, vUv.x));
           float stripe = 0.55 + 0.45 * sin(vUv.x * 26.0 + uTime * 0.55 + vUv.y * 8.0 + ${k}.0);
           vec3 col = mix(uA, uB, smoothstep(0.1, 0.55, vUv.x));
           col = mix(col, uC, smoothstep(0.55, 0.95, vUv.x));
-          gl_FragColor = vec4(col, band * stripe * 0.42);
+          gl_FragColor = vec4(col, band * edge * stripe * 0.42);
         }`,
       transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
     });

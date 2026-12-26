@@ -211,16 +211,8 @@ export const ENEMIES = {
     hull: 75,
     markerHeight: 3.2,
     markerSize: 2.8,
-    orbitRadius: [85, 150],
-    speed: 26,
-    burstEvery: [1.8, 2.7],
-    burstSize: 3,
-    burstGap: 0.12,
-    bulletSpeed: 150,
-    bulletSpread: 0.045,
-    dmgSleigh: 8,
-    dmgReindeer: 15,
-    fireRange: [0, 230],
+    speed: 24,
+    dmgReindeer: 30,
     score: 100,
   },
   aa: {
@@ -284,9 +276,9 @@ export const ENEMIES = {
   },
 };
 
-// Dogfight movement and gunnery behavior for air threats. These control how
-// fighters and drones fly and aim only. Damage, hit points, spawn counts,
-// projectile speed and fire rates stay in ENEMIES above.
+// Dogfight movement and attack behavior for air threats. These control how
+// fighters fly and aim and how drones dive only. Damage, hit points, spawn
+// counts, and projectile speed stay in ENEMIES above.
 export const DOGFIGHT = {
   fighter: {
     yawRate: 0.95,           // rad/s, slower than the sleigh's max yaw
@@ -302,17 +294,14 @@ export const DOGFIGHT = {
     aimError: 0.012,         // rad, fixed per-burst gun bias
   },
   drone: {
-    gimbalYawRate: 1.0,      // rad/s camera slew, slower than the sleigh can turn
-    gimbalPitchRate: 0.75,
+    yawRate: 1.05,           // rad/s, wide enough that a hard turn dodges the dive
+    pitchRate: 0.85,
     bankRate: 3.8,
-    gunCone: 10 * Math.PI / 180,
-    fireRetry: 0.2,
-    steerRate: 1.5,          // velocity easing, so drones drift instead of snapping
-    hoverSpeed: 0.35,        // share of speed used while firing a burst
-    standoff: 0.9,           // minimum share of orbitR kept from the sleigh
-    climbShare: 0.75,
-    lead: 0.82,
-    aimError: 0.022,
+    steerRate: 2.4,          // velocity easing
+    lead: 0.95,              // share of the intercept lead
+    maxLeadTime: 4.5,        // seconds of target motion the drone can aim ahead
+    hitRadius: 5.6,          // detonates at this distance from a reindeer
+    groundY: 8,              // misses that reach the ground pop harmlessly
   },
 };
 
@@ -340,9 +329,9 @@ export const CITIES = {
     stars2: 4500,
     stars3: 6200,
     objective: 'Deliver 8 presents and transform all 16 threats.',
-    initial: { fighter: 2, rpg: 4, mortar: 2, drone: 3 },
+    initial: { fighter: 3, rpg: 4, mortar: 2, drone: 2 },
     waves: [
-      { when: 'transformed', trigger: 5, units: { fighter: 2, rpg: 1, mortar: 1, drone: 1 }, radio: 'More threats inbound.' },
+      { when: 'transformed', trigger: 5, units: { fighter: 3, rpg: 1, mortar: 1 }, radio: 'More threats inbound.' },
     ],
     music: 'baghdad',
     startRadio: 'Rings drop presents by themselves. Keep an eye on the team bars.',
@@ -360,7 +349,7 @@ export const CITIES = {
     stars2: 4800,
     stars3: 6500,
     objective: 'Deliver 8 presents and transform all 18 threats.',
-    initial: { fighter: 2, rpg: 4, mortar: 2, drone: 2, aa: 2, missile: 2 },
+    initial: { fighter: 3, rpg: 4, mortar: 2, drone: 1, aa: 2, missile: 2 },
     waves: [
       { when: 'transformed', trigger: 7, units: { fighter: 2, aa: 1, missile: 1 }, radio: 'More threats inbound.' },
     ],
@@ -383,7 +372,7 @@ export const CITIES = {
     initial: { battery: 3, fighter: 3, rpg: 2, mortar: 2, drone: 1, aa: 1, missile: 1 },
     waves: [
       { when: 'transformed', trigger: 6, units: { fighter: 1, rpg: 1, mortar: 1 }, radio: 'More threats inbound.' },
-      { when: 'tunnelExit', units: { fighter: 1, drone: 1, aa: 1, missile: 1 }, radio: 'More threats inbound.' },
+      { when: 'tunnelExit', units: { fighter: 2, aa: 1, missile: 1 }, radio: 'More threats inbound.' },
     ],
     music: 'telAvivDome',
     startRadio: '',

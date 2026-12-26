@@ -14,7 +14,7 @@ Desktop browsers with a mouse and keyboard are the primary target. Touch control
 
 - **Campaign:** Baghdad (8 houses, 16 threats) → Fallujah (8 houses, 18 threats) → Tel Aviv (10 houses, 20 threats). Winning a city unlocks the next one, and progress is saved in the browser.
 - **Delivery:** Each undelivered house has a wide vertical ring above it. The ring always turns its glowing face to the player. Fly through the ring to drop a present automatically. Presents are unlimited.
-- **Threats:** Fighters, RPG teams, mortar crews, drones, anti-air guns, missile trucks, and Iron Dome batteries take multiple hits. Transformed threats become Christmas objects and release a pickup that restores 15 sleigh health and adds 1 flare dust.
+- **Threats:** Fighters, RPG teams, mortar crews, drones, anti-air guns, missile trucks, and Iron Dome batteries take multiple hits. Drones have no guns: they fly slower, dive at a living reindeer, and turn into spinning tops on impact. Transformed threats become Christmas objects and release a pickup that restores 15 sleigh health and adds 1 flare dust.
 - **Reindeer:** All nine reindeer have individual health. Losing one removes it from the formation, lowers speed or steering for the rest of the city, and marks its HUD row "Lost." Eight reindeer fly in a 2 by 4 grid behind Rudolph, the front-center lead. Rudolph's nose and light are brighter; losing him also reduces lock-on range, cone, and speed.
 - **Night and fog:** Cities are moonlit and hazy. Fog banks drift over parts of the map. Rudolph's light (H) clears the fog where you fly and lights the way ahead.
 - **Weapons:** The blaster fires 10 shots per second with a heat ring on the reticle. Present rockets require a lock and cannot be resupplied in a city. Flare dust diverts inbound homing missiles within 150 m.
@@ -65,7 +65,7 @@ The production build is written to `dist/`.
 - Three.js for rendering and Vite for the dev server and build.
 - Rendering pipeline (`src/render.js`): procedural HDR sky environment lighting (PMREM), physically based materials with generated normal and roughness maps, moon shadow maps, screen-space contact shadows and ambient occlusion, aerial perspective with fog pockets and moon scattering, ACES filmic tone mapping, subtle bloom, temporal anti-aliasing with motion jitter, velocity-based motion blur, FXAA, and a light film grade. Internal resolution scales down automatically when frame time stays high.
 - No backend, accounts, analytics, ads, telemetry, or network calls during play.
-- All models, textures, environment maps, flags, UI, and sound effects are generated in code. Music is synthesized from public-domain carols, including Carol of the Bells and Jingle Bells. No copyrighted recordings, lyrics, or South Park content are used.
+- All models, textures, environment maps, flags, UI, and sound effects are generated in code. Music is synthesized from public-domain carols. Each looping cue picks a carol at random: 40% Carol of the Bells, 20% Jingle Bells, and 40% across Deck the Halls, Joy to the World, Angels We Have Heard on High, God Rest Ye Merry Gentlemen, Hark! The Herald Angels Sing, and O Come, All Ye Faithful. No copyrighted recordings, lyrics, or South Park content are used.
 - Radio is a single Elf Dispatch line with code-generated gibberish voice and auto-fading subtitles. It never repeats a number already shown on the HUD.
 - Save data uses `localStorage` under `sleigh-bells-save-v1` and stores unlocked cities, best score and stars per city, campaign completion, launch-seen state, and settings (volume, sensitivity, invert Y).
 - The approved design and UI rules live in `sleigh-bells-over-baghdad-spec.md`.
@@ -82,7 +82,7 @@ src/
   world.js                     North Pole, Bifrost, city builders, tunnel, snowfall
   models.js                    Procedural models, flags, pickups, snow globes, PBR helpers
   render.js                    HDRI environment, PBR texture maps, post-processing pipeline
-  audio.js                     Synthesized music, effects, radio voice
+  audio.js                     Synthesized carol music (weighted random picks), effects, radio voice
   ui.js                        Menus, HUD, tooltips, touch controls
   style.css                    UI and HUD styling
 vite.config.js                 Vite config with relative base for Pages
